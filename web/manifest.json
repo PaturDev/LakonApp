@@ -1,11 +1,11 @@
 {
-    "name": "project_jawa",
-    "short_name": "project_jawa",
+    "name": "LakonApp",
+    "short_name": "LakonApp",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#2B2621",
+    "theme_color": "#2B2621",
+    "description": "Eksplorasi 9 Candi Jawa Tengah dalam 3D, Sejarah, dan Budaya.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

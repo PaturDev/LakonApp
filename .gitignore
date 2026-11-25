@@ -46,3 +46,38 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Security & Secrets (NEVER commit to GitHub)
+android/key.properties
+key.properties
+**/*.jks
+**/*.keystore
+**/*.p12
+**/*.pem
+**/*.key
+.env
+.env.*
+env.json
+*.env.json
+secrets.json
+android/local.properties
+android/app/google-services.json
+ios/Runner/GoogleService-Info.plist
+**/*.p8
+**/*.mobileprovision
+**/*.cer
+**/*.crt
+supabase/.temp/
+supabase/.branches/
+
+# Obfuscation symbol maps & ProGuard mappings (keep private!)
+debug-info/
+build/app/outputs/symbols/
+**/mapping.txt
+**/*.symbols
+
+# Compiled packages
+*.apk
+*.aab
+*.ipa
+

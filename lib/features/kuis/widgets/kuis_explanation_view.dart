@@ -10,6 +10,7 @@ class KuisExplanationView extends StatelessWidget {
   final int userPoints;
   final int earnedQuizPoints;
   final int wrongCount;
+  final bool isLoggedIn;
   final VoidCallback onNextQuestion;
   final VoidCallback onBack;
 
@@ -22,6 +23,7 @@ class KuisExplanationView extends StatelessWidget {
     required this.userPoints,
     required this.earnedQuizPoints,
     required this.wrongCount,
+    this.isLoggedIn = true,
     required this.onNextQuestion,
     required this.onBack,
   });
@@ -41,9 +43,13 @@ class KuisExplanationView extends StatelessWidget {
           onBack: onBack,
         ),
         Expanded(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(18, 4, 18, 28),
-            children: [
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 580),
+              child: ListView(
+                physics: const ClampingScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(18, 4, 18, 28),
+                children: [
               const Text(
                 'E · MENGUJI PEMAHAMAN / 12',
                 style: TextStyle(
@@ -60,24 +66,36 @@ class KuisExplanationView extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    'Pertanyaan $displayNumber dari $totalQuestions',
-                    style: const TextStyle(
-                      fontFamily: 'Inter',
-                      fontFamilyFallback: kInterFallback,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                      color: Color(0xFFE6E4D8),
+                  Flexible(
+                    child: Text(
+                      'Pertanyaan $displayNumber dari $totalQuestions',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontFamily: 'Inter',
+                        fontFamilyFallback: kInterFallback,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: Color(0xFFE6E4D8),
+                      ),
                     ),
                   ),
-                  Text(
-                    'Poin kuis: +$earnedQuizPoints / 100',
-                    style: const TextStyle(
-                      fontFamily: 'Inter',
-                      fontFamilyFallback: kInterFallback,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFFE6E4D8),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      isLoggedIn
+                          ? 'Poin kuis: +$earnedQuizPoints / 100'
+                          : 'Mode Tamu · Poin +0',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.right,
+                      style: const TextStyle(
+                        fontFamily: 'Inter',
+                        fontFamilyFallback: kInterFallback,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFFE6E4D8),
+                      ),
                     ),
                   ),
                 ],
@@ -88,10 +106,10 @@ class KuisExplanationView extends StatelessWidget {
                 borderRadius: BorderRadius.circular(6),
                 child: LinearProgressIndicator(
                   value: progressValue,
-                  minHeight: 5,
-                  backgroundColor: const Color(0xFFD6D8C9),
+                  minHeight: 4.5,
+                  backgroundColor: const Color(0xFFD2B77F),
                   valueColor: const AlwaysStoppedAnimation<Color>(
-                    Color(0xFF253723),
+                    Color(0xFF494035),
                   ),
                 ),
               ),
@@ -111,7 +129,7 @@ class KuisExplanationView extends StatelessWidget {
                   fontSize: 21,
                   height: 1.28,
                   fontWeight: FontWeight.w500,
-                  color: Color(0xFFF6F3EA),
+                  color: Color(0xFFD8BF8A),
                 ),
               ),
               const SizedBox(height: 12),
@@ -122,14 +140,14 @@ class KuisExplanationView extends StatelessWidget {
                 final isUserWrongChoice =
                     idx == selectedOptionIndex && !isRightOption;
 
-                Color bgColor = const Color(0xFFA2AB94);
-                Color textColor = const Color(0xFF232C20);
+                Color bgColor = const Color(0xFF94815B);
+                Color textColor = const Color(0xFF2B241B);
                 if (isRightOption) {
-                  bgColor = const Color(0xFF425D40);
-                  textColor = Colors.white;
+                  bgColor = const Color(0xFF475C3E);
+                  textColor = const Color(0xFFF6F3EA);
                 } else if (isUserWrongChoice) {
-                  bgColor = const Color(0xFF6E433B);
-                  textColor = Colors.white;
+                  bgColor = const Color(0xFF704037);
+                  textColor = const Color(0xFFF6F3EA);
                 }
 
                 return Padding(
@@ -181,7 +199,7 @@ class KuisExplanationView extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEDE3D2),
+                  color: const Color(0xFFBEA674),
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Column(
@@ -194,7 +212,7 @@ class KuisExplanationView extends StatelessWidget {
                         fontFamilyFallback: kLoraFallback,
                         fontSize: 22,
                         fontWeight: FontWeight.w600,
-                        color: Color(0xFF1F261D),
+                        color: Color(0xFF2B241B),
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -205,7 +223,7 @@ class KuisExplanationView extends StatelessWidget {
                         fontFamilyFallback: kInterFallback,
                         fontSize: 12,
                         height: 1.5,
-                        color: Color(0xFF3A4134),
+                        color: Color(0xFF3A3125),
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -216,7 +234,7 @@ class KuisExplanationView extends StatelessWidget {
                         fontFamilyFallback: kInterFallback,
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
-                        color: Color(0xFF596150),
+                        color: Color(0xFF473D2D),
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -228,7 +246,7 @@ class KuisExplanationView extends StatelessWidget {
                         fontFamily: 'Inter',
                         fontFamilyFallback: kInterFallback,
                         fontSize: 11.5,
-                        color: Color(0xFF3A4134),
+                        color: Color(0xFF3A3125),
                       ),
                     ),
                   ],
@@ -239,8 +257,9 @@ class KuisExplanationView extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFDCE0D1),
+                  color: const Color(0xFF494035),
                   borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: const Color(0xFF7D6C4D)),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -253,7 +272,7 @@ class KuisExplanationView extends StatelessWidget {
                         fontSize: 10,
                         fontWeight: FontWeight.w700,
                         letterSpacing: 0.6,
-                        color: Color(0xFF5A6552),
+                        color: Color(0xFFC5AE81),
                       ),
                     ),
                     const SizedBox(height: 6),
@@ -264,7 +283,7 @@ class KuisExplanationView extends StatelessWidget {
                         fontFamilyFallback: kInterFallback,
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF1F261D),
+                        color: Color(0xFFE6D4AE),
                       ),
                     ),
                     const SizedBox(height: 6),
@@ -275,7 +294,7 @@ class KuisExplanationView extends StatelessWidget {
                         fontFamilyFallback: kInterFallback,
                         fontSize: 12,
                         height: 1.5,
-                        color: Color(0xFF374031),
+                        color: Color(0xFFD2C4A8),
                       ),
                     ),
                   ],
@@ -283,44 +302,18 @@ class KuisExplanationView extends StatelessWidget {
               ),
               const SizedBox(height: 14),
 
-              Text(
-                wrongCount == 0
-                    ? 'Poinmu $userPoints · Semua benar! Kamu dapat penuh +$earnedQuizPoints poin.'
-                    : 'Poinmu $userPoints · Ada $wrongCount salah, poin berkurang menjadi +$earnedQuizPoints poin.',
-                style: const TextStyle(
-                  fontFamily: 'Inter',
-                  fontFamilyFallback: kInterFallback,
-                  fontSize: 11,
-                  color: Color(0xFFD0D5C5),
-                ),
-              ),
-              const SizedBox(height: 10),
-
               KuisPrimaryButton(
                 label: displayNumber < totalQuestions
                     ? 'Lanjut ke pembahasan $nextNumber'
-                    : 'Selesaikan Kuis',
+                    : 'Lihat Hasil Kuis',
                 trailingIcon: Icons.arrow_forward_rounded,
                 onTap: onNextQuestion,
               ),
               const SizedBox(height: 12),
 
-              Center(
-                child: GestureDetector(
-                  onTap: () {},
-                  child: Text(
-                    'Lihat kembali ${question.topicName}',
-                    style: const TextStyle(
-                      fontFamily: 'Inter',
-                      fontFamilyFallback: kInterFallback,
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFFE6E4D8),
-                    ),
-                  ),
-                ),
-              ),
             ],
+              ),
+            ),
           ),
         ),
       ],

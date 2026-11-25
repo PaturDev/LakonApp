@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../services/learning_progress_service.dart';
 import '../models/quiz_question.dart';
 import 'kuis_shared_widgets.dart';
 
@@ -10,10 +11,15 @@ class KuisQuestionView extends StatelessWidget {
   final ValueChanged<int> onTabChanged;
   final int secondsLeft;
   final int? selectedOptionIndex;
+  final bool hasStartedAnswering;
   final ValueChanged<int> onSelectOption;
   final VoidCallback onCheckAnswer;
   final VoidCallback onBack;
   final int userPoints;
+  final int previousUserPoints;
+  final int earnedQuizPoints;
+  final bool hasCompletedQuiz;
+  final bool cameFromResult;
 
   const KuisQuestionView({
     super.key,
@@ -24,10 +30,15 @@ class KuisQuestionView extends StatelessWidget {
     required this.onTabChanged,
     required this.secondsLeft,
     required this.selectedOptionIndex,
+    required this.hasStartedAnswering,
     required this.onSelectOption,
     required this.onCheckAnswer,
     required this.onBack,
     required this.userPoints,
+    this.previousUserPoints = 1280,
+    this.earnedQuizPoints = 0,
+    this.hasCompletedQuiz = false,
+    this.cameFromResult = false,
   });
 
   String _formatTimer(int totalSeconds) {
@@ -40,23 +51,39 @@ class KuisQuestionView extends StatelessWidget {
   Widget build(BuildContext context) {
     final displayNumber = currentIndex + 1;
     final progressValue = (displayNumber / totalQuestions).clamp(0.1, 1.0);
+    final isLeaderboardTab = activeTab == 1;
+    final selectedLetter = selectedOptionIndex != null
+        ? String.fromCharCode(65 + selectedOptionIndex!)
+        : null;
 
     return Column(
       children: [
         KuisTopHeader(
-          subtitle: 'Belajar sambil menantang diri',
-          showHelpButton: true,
+          title: isLeaderboardTab ? 'Arena Pengetahuan' : 'Kuis Candi',
+          subtitle: isLeaderboardTab
+              ? (cameFromResult
+                  ? 'Kembali ke Hasil Kuis'
+                  : 'Belajar bersama, tumbuh bersama')
+              : 'Mulai kuis · $totalQuestions pertanyaan',
+          showBackButton: isLeaderboardTab && cameFromResult,
+          showHelpButton: !isLeaderboardTab,
           onBack: onBack,
         ),
         Expanded(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(18, 4, 18, 28),
-            children: [
-              // Segmented Switch: Kuis | Papan Peringkat
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 580),
+              child: ListView(
+                physics: const ClampingScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(18, 6, 18, 28),
+                children: [
+              // Tab Switcher: Kuis | Papan peringkat
               Container(
                 padding: const EdgeInsets.all(4),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFDAD0C1),
+                  color: isLeaderboardTab
+                      ? const Color(0xFFE2D2B3)
+                      : const Color(0xFF9E8A63),
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Row(
@@ -68,7 +95,7 @@ class KuisQuestionView extends StatelessWidget {
                           padding: const EdgeInsets.symmetric(vertical: 10),
                           decoration: BoxDecoration(
                             color: activeTab == 0
-                                ? const Color(0xFF2B2921)
+                                ? const Color(0xFF463E31)
                                 : Colors.transparent,
                             borderRadius: BorderRadius.circular(11),
                           ),
@@ -81,8 +108,8 @@ class KuisQuestionView extends StatelessWidget {
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
                               color: activeTab == 0
-                                  ? Colors.white
-                                  : const Color(0xFF3E3D35),
+                                  ? const Color(0xFFE6D4AE)
+                                  : const Color(0xFF2B241B),
                             ),
                           ),
                         ),
@@ -95,22 +122,48 @@ class KuisQuestionView extends StatelessWidget {
                           padding: const EdgeInsets.symmetric(vertical: 10),
                           decoration: BoxDecoration(
                             color: activeTab == 1
-                                ? const Color(0xFF2B2921)
+                                ? const Color(0xFF494035)
                                 : Colors.transparent,
                             borderRadius: BorderRadius.circular(11),
                           ),
                           alignment: Alignment.center,
-                          child: Text(
-                            'Papan Peringkat',
-                            style: TextStyle(
-                              fontFamily: 'Inter',
-                              fontFamilyFallback: kInterFallback,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: activeTab == 1
-                                  ? Colors.white
-                                  : const Color(0xFF3E3D35),
-                            ),
+                          child: ListenableBuilder(
+                            listenable: LearningProgressService.instance,
+                            builder: (context, _) {
+                              final locked =
+                                  !LearningProgressService.instance.isLoggedIn;
+                              final labelColor = activeTab == 1
+                                  ? const Color(0xFFF2E7D1)
+                                  : const Color(0xFF2E271E);
+                              return Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (locked) ...[
+                                    Icon(
+                                      Icons.lock_outline_rounded,
+                                      size: 13,
+                                      color: labelColor,
+                                    ),
+                                    const SizedBox(width: 5),
+                                  ],
+                                  Flexible(
+                                    child: Text(
+                                      'Papan peringkat',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontFamily: 'Inter',
+                                        fontFamilyFallback: kInterFallback,
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                        color: labelColor,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              );
+                            },
                           ),
                         ),
                       ),
@@ -118,12 +171,17 @@ class KuisQuestionView extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
 
-              if (activeTab == 1)
-                KuisLeaderboardCard(userPoints: userPoints)
+              if (isLeaderboardTab)
+                KuisLeaderboardCard(
+                  userPoints: userPoints,
+                  previousPoints: previousUserPoints,
+                  earnedQuizPoints: earnedQuizPoints,
+                  hasCompletedQuiz: hasCompletedQuiz,
+                )
               else ...[
-                // Baris Info Pertanyaan & Timer (Tanpa Hati / Nyawa)
+                // Baris Info Pertanyaan
                 Row(
                   children: [
                     Text(
@@ -133,26 +191,28 @@ class KuisQuestionView extends StatelessWidget {
                         fontFamilyFallback: kInterFallback,
                         fontSize: 12,
                         fontWeight: FontWeight.w500,
-                        color: Color(0xFF283322),
+                        color: Color(0xFFD8C296),
                       ),
                     ),
                     const Spacer(),
-                    const Icon(
-                      Icons.timer_outlined,
-                      size: 15,
-                      color: Color(0xFF283322),
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      _formatTimer(secondsLeft),
-                      style: const TextStyle(
-                        fontFamily: 'Inter',
-                        fontFamilyFallback: kInterFallback,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF283322),
+                    if (hasStartedAnswering) ...[
+                      const Icon(
+                        Icons.timer_outlined,
+                        size: 14,
+                        color: Color(0xFFC5AE81),
                       ),
-                    ),
+                      const SizedBox(width: 4),
+                      Text(
+                        _formatTimer(secondsLeft),
+                        style: const TextStyle(
+                          fontFamily: 'Inter',
+                          fontFamilyFallback: kInterFallback,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFFC5AE81),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
                 const SizedBox(height: 8),
@@ -161,43 +221,43 @@ class KuisQuestionView extends StatelessWidget {
                   borderRadius: BorderRadius.circular(6),
                   child: LinearProgressIndicator(
                     value: progressValue,
-                    minHeight: 5,
-                    backgroundColor: const Color(0xFFD6D8C9),
+                    minHeight: 4.5,
+                    backgroundColor: const Color(0xFFD2B77F),
                     valueColor: const AlwaysStoppedAnimation<Color>(
-                      Color(0xFF253723),
+                      Color(0xFF494035),
                     ),
                   ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 16),
 
                 KuisQuestionImage(
                   imageUrl: question.imageUrl,
                   badgeText: question.category,
                   height: 155,
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 18),
 
                 Text(
                   question.question,
                   style: const TextStyle(
                     fontFamily: 'Lora',
                     fontFamilyFallback: kLoraFallback,
-                    fontSize: 22,
+                    fontSize: 23,
                     height: 1.28,
                     fontWeight: FontWeight.w500,
-                    color: Color(0xFFF6F3EA),
+                    color: Color(0xFFD8BF8A),
                   ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 16),
 
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 14,
-                    vertical: 10,
+                    vertical: 11,
                   ),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF20301E),
+                    color: const Color(0xFF494035),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: const Text(
@@ -207,11 +267,11 @@ class KuisQuestionView extends StatelessWidget {
                       fontFamilyFallback: kInterFallback,
                       fontSize: 11.5,
                       fontWeight: FontWeight.w600,
-                      color: Color(0xFFE6E4D8),
+                      color: Color(0xFFDCC699),
                     ),
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 14),
 
                 ...List.generate(question.options.length, (idx) {
                   final letter = String.fromCharCode(65 + idx);
@@ -228,12 +288,12 @@ class KuisQuestionView extends StatelessWidget {
                         ),
                         decoration: BoxDecoration(
                           color: isSelected
-                              ? const Color(0xFF243923)
-                              : const Color(0xFFA2AB94),
-                          borderRadius: BorderRadius.circular(16),
+                              ? const Color(0xFF494035)
+                              : const Color(0xFF94815B),
+                          borderRadius: BorderRadius.circular(14),
                           border: Border.all(
                             color: isSelected
-                                ? const Color(0xFF5E7759)
+                                ? const Color(0xFF94815B)
                                 : Colors.transparent,
                             width: 1.2,
                           ),
@@ -246,18 +306,20 @@ class KuisQuestionView extends StatelessWidget {
                               alignment: Alignment.center,
                               decoration: BoxDecoration(
                                 color: isSelected
-                                    ? const Color(0xFF4E654B)
-                                    : const Color(0xFF5D6A53),
+                                    ? const Color(0xFF9A865F)
+                                    : Colors.transparent,
                                 borderRadius: BorderRadius.circular(8),
                               ),
                               child: Text(
                                 letter,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontFamily: 'Inter',
                                   fontFamilyFallback: kInterFallback,
                                   fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.white,
+                                  fontWeight: FontWeight.w700,
+                                  color: isSelected
+                                      ? const Color(0xFFE6D4AE)
+                                      : const Color(0xFFD8C294),
                                 ),
                               ),
                             ),
@@ -272,29 +334,25 @@ class KuisQuestionView extends StatelessWidget {
                                   fontWeight: isSelected
                                       ? FontWeight.w600
                                       : FontWeight.w500,
-                                  color: const Color(0xFFF6F3EA),
+                                  color: isSelected
+                                      ? const Color(0xFFE6D2A6)
+                                      : const Color(0xFF2A231B),
                                 ),
                               ),
                             ),
-                            if (isSelected)
-                              const Icon(
-                                Icons.radio_button_checked_rounded,
-                                size: 18,
-                                color: Color(0xFFB5C4AD),
-                              ),
                           ],
                         ),
                       ),
                     ),
                   );
                 }),
-                const SizedBox(height: 6),
+                const SizedBox(height: 8),
 
                 Container(
                   padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFEDE3D2),
-                    borderRadius: BorderRadius.circular(20),
+                    color: const Color(0xFFBEA674),
+                    borderRadius: BorderRadius.circular(18),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -307,33 +365,33 @@ class KuisQuestionView extends StatelessWidget {
                           fontSize: 10,
                           fontWeight: FontWeight.w700,
                           letterSpacing: 0.5,
-                          color: Color(0xFF6B6E5E),
+                          color: Color(0xFF473D2D),
                         ),
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        selectedOptionIndex != null
+                        selectedLetter != null
                             ? 'Pilihan belum diperiksa'
                             : 'Belum ada pilihan dipilih',
                         style: const TextStyle(
                           fontFamily: 'Inter',
                           fontFamilyFallback: kInterFallback,
-                          fontSize: 17,
+                          fontSize: 16.5,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF1F261D),
+                          color: Color(0xFF2B241B),
                         ),
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        selectedOptionIndex != null
-                            ? 'Satu jawaban sedang dipilih. Kamu masih dapat meninjau pilihan sebelum melanjutkan. Penjelasan dan jawaban tepat ditampilkan setelah seluruh soal selesai.'
+                        selectedLetter != null
+                            ? '$selectedLetter dipilih, belum diperiksa. Kamu masih dapat mengganti pilihan. Ketuk Periksa jawaban untuk melihat pembahasannya.'
                             : 'Pilih salah satu opsi A, B, C, atau D di atas untuk mulai menjawab.',
                         style: const TextStyle(
                           fontFamily: 'Inter',
                           fontFamilyFallback: kInterFallback,
                           fontSize: 12,
                           height: 1.5,
-                          color: Color(0xFF3A4134),
+                          color: Color(0xFF3A3125),
                         ),
                       ),
                     ],
@@ -342,27 +400,16 @@ class KuisQuestionView extends StatelessWidget {
                 const SizedBox(height: 14),
 
                 KuisPrimaryButton(
-                  label: currentIndex + 1 < totalQuestions
-                      ? 'Lanjut ke pertanyaan ${currentIndex + 2}'
-                      : 'Periksa jawaban',
+                  label: 'Periksa jawaban',
                   leadingIcon: Icons.arrow_forward_rounded,
                   onTap: selectedOptionIndex != null ? onCheckAnswer : null,
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
 
-                Center(
-                  child: Text(
-                    'Poinmu $userPoints · Maksimal +100 poin (berkurang jika ada jawaban salah).',
-                    style: const TextStyle(
-                      fontFamily: 'Inter',
-                      fontFamilyFallback: kInterFallback,
-                      fontSize: 11,
-                      color: Color(0xFFD0D5C5),
-                    ),
-                  ),
-                ),
               ],
             ],
+              ),
+            ),
           ),
         ),
       ],
