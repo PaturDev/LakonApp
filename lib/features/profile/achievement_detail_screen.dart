@@ -11,12 +11,16 @@ class AchievementDetailScreen extends StatelessWidget {
   const AchievementDetailScreen({super.key});
 
   void _openTempleLesson(BuildContext context, String templeId) {
+    final nextSec =
+        LearningProgressService.instance.nextUnreadSectionFor(templeId);
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) => TempleMonographScreen(
           initialTempleId: templeId,
-          type: MonographType.sejarah,
+          type: nextSec == 'budaya'
+              ? MonographType.budaya
+              : MonographType.sejarah,
         ),
       ),
     );
@@ -56,7 +60,7 @@ class AchievementDetailScreen extends StatelessWidget {
                     decoration: const BoxDecoration(
                       color: PasporColors.cream,
                       borderRadius: BorderRadius.vertical(
-                        top: Radius.circular(28),
+                        top: Radius.circular(12),
                       ),
                     ),
                     child: SingleChildScrollView(
@@ -69,7 +73,7 @@ class AchievementDetailScreen extends StatelessWidget {
                       ),
                       child: Center(
                         child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 580),
+                          constraints: const BoxConstraints(maxWidth: 1120),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -110,7 +114,7 @@ class AchievementDetailScreen extends StatelessWidget {
                                   ),
                                   decoration: BoxDecoration(
                                     color: PasporColors.buttonDark,
-                                    borderRadius: BorderRadius.circular(20),
+                                    borderRadius: BorderRadius.circular(6),
                                   ),
                                   child: Text(
                                     isUnlocked
@@ -207,7 +211,7 @@ class AchievementDetailScreen extends StatelessWidget {
                               padding: const EdgeInsets.all(16),
                               decoration: BoxDecoration(
                                 color: Colors.white.withValues(alpha: 0.45),
-                                borderRadius: BorderRadius.circular(16),
+                                borderRadius: BorderRadius.circular(8),
                                 border: Border.all(
                                   color: PasporColors.creamBorder,
                                 ),
@@ -238,6 +242,13 @@ class AchievementDetailScreen extends StatelessWidget {
                           else
                             ...List.generate(remainingLessons.length, (idx) {
                               final lesson = remainingLessons[idx];
+                              final partialPercent =
+                                  progress.templeReadPercent(lesson.templeId);
+                              final nextSection = progress
+                                  .nextUnreadSectionFor(lesson.templeId);
+                              final nextLabel = nextSection == 'budaya'
+                                  ? 'Budaya'
+                                  : 'Sejarah';
                               return Padding(
                                 padding: const EdgeInsets.only(bottom: 18),
                                 child: GestureDetector(
@@ -252,16 +263,37 @@ class AchievementDetailScreen extends StatelessWidget {
                                       ),
                                       const SizedBox(width: 14),
                                       Expanded(
-                                        child: Text(
-                                          lesson.title,
-                                          style: const TextStyle(
-                                            fontFamily: 'Inter',
-                                            fontFamilyFallback:
-                                                kPasporInterFallback,
-                                            fontSize: 14,
-                                            fontWeight: FontWeight.w500,
-                                            color: PasporColors.inkDark,
-                                          ),
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              lesson.title,
+                                              style: const TextStyle(
+                                                fontFamily: 'Inter',
+                                                fontFamilyFallback:
+                                                    kPasporInterFallback,
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.w500,
+                                                color: PasporColors.inkDark,
+                                              ),
+                                            ),
+                                            if (partialPercent == 50) ...[
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                '50% · Sisa $nextLabel',
+                                                style: const TextStyle(
+                                                  fontFamily: 'Inter',
+                                                  fontFamilyFallback:
+                                                      kPasporInterFallback,
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w600,
+                                                  color:
+                                                      PasporColors.goldAccent,
+                                                ),
+                                              ),
+                                            ],
+                                          ],
                                         ),
                                       ),
                                       const SizedBox(width: 8),
@@ -322,7 +354,7 @@ class AchievementDetailScreen extends StatelessWidget {
                                 foregroundColor: PasporColors.creamText,
                                 elevation: 0,
                                 shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(18),
+                                  borderRadius: BorderRadius.circular(8),
                                 ),
                               ),
                               child: Row(

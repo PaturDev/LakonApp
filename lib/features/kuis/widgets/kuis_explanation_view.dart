@@ -45,10 +45,19 @@ class KuisExplanationView extends StatelessWidget {
         Expanded(
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 580),
+              constraints: BoxConstraints(
+                maxWidth: MediaQuery.sizeOf(context).width >= 960
+                    ? 1240.0
+                    : double.infinity,
+              ),
               child: ListView(
                 physics: const ClampingScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(18, 4, 18, 28),
+                padding: EdgeInsets.fromLTRB(
+                  MediaQuery.sizeOf(context).width >= 960 ? 32 : 18,
+                  4,
+                  MediaQuery.sizeOf(context).width >= 960 ? 32 : 18,
+                  28,
+                ),
                 children: [
               const Text(
                 'E · MENGUJI PEMAHAMAN / 12',
@@ -200,7 +209,7 @@ class KuisExplanationView extends StatelessWidget {
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
                   color: const Color(0xFFBEA674),
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(8),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -258,8 +267,7 @@ class KuisExplanationView extends StatelessWidget {
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
                   color: const Color(0xFF494035),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: const Color(0xFF7D6C4D)),
+                  borderRadius: BorderRadius.circular(8),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../services/learning_progress_service.dart';
+import '../peringkat/peringkat_screen.dart';
 import 'models/quiz_question.dart';
 import 'widgets/kuis_explanation_view.dart';
 import 'widgets/kuis_question_view.dart';
@@ -17,16 +18,20 @@ enum _QuizStage {
 
 class KuisScreen extends StatefulWidget {
   final VoidCallback? onBackToHome;
+  final VoidCallback? onOpenLeaderboard;
   final ValueChanged<bool>? onAnsweringStateChanged;
   final ValueChanged<bool>? onHasActiveProgressChanged;
   final bool isTimerPaused;
+  final bool showBackButtonOnStart;
 
   const KuisScreen({
     super.key,
     this.onBackToHome,
+    this.onOpenLeaderboard,
     this.onAnsweringStateChanged,
     this.onHasActiveProgressChanged,
     this.isTimerPaused = false,
+    this.showBackButtonOnStart = false,
   });
 
   @override
@@ -39,7 +44,6 @@ class _KuisScreenState extends State<KuisScreen> {
   static const int _maxQuizPoints = 100;
 
   _QuizStage _stage = _QuizStage.question;
-  int _activeTab = 0; // 0 = Kuis, 1 = Papan Peringkat
 
   late List<QuizQuestion> _questions;
   List<int?> _userAnswers = [];
@@ -53,8 +57,6 @@ class _KuisScreenState extends State<KuisScreen> {
   int _userPoints = 1280;
   int _earnedQuizPoints = 0;
   int _wrongCount = 0;
-  bool _hasCompletedQuiz = false;
-  bool _cameFromResult = false;
 
   Timer? _timer;
   int _secondsLeft = _initialQuizSeconds;
@@ -63,12 +65,10 @@ class _KuisScreenState extends State<KuisScreen> {
   bool _lastReportedActiveProgress = false;
   bool _isConfirmLeaveOpen = false;
 
-  bool get _isActivelyAnsweringQuiz =>
-      _stage == _QuizStage.question && _activeTab == 0;
+  bool get _isActivelyAnsweringQuiz => _stage == _QuizStage.question;
 
   bool get _hasActiveQuizProgress =>
       _stage == _QuizStage.question &&
-      _activeTab == 0 &&
       (_hasStartedAnswering ||
           _currentIndex > 0 ||
           _userAnswers.any((answer) => answer != null));
@@ -95,7 +95,6 @@ class _KuisScreenState extends State<KuisScreen> {
     super.initState();
     _previousUserPoints = _progress.points;
     _userPoints = _progress.points;
-    _hasCompletedQuiz = _progress.hasCompletedQuiz;
     _earnedQuizPoints = _progress.lastQuizPointsEarned;
     _progress.addListener(_syncPointsFromProgress);
     _questions = placeholderQuestions;
@@ -173,55 +172,10 @@ class _KuisScreenState extends State<KuisScreen> {
     setState(() {
       _selectedOptionIndex = idx;
       _userAnswers[_currentIndex] = idx;
-      _hasStartedAnswering = true; // Hilangkan kotak tab Kuis | Papan peringkat
+      _hasStartedAnswering = true;
     });
     // Waktu mulai berjalan saat user memencet jawaban dan TIDAK di-reset saat pindah soal
     _startTimerIfNotRunning();
-    _notifyAiBlockState();
-  }
-
-  Future<void> _handleTabChanged(int tab) async {
-    if (tab == _activeTab) return;
-
-    if (tab == 1 && _hasActiveQuizProgress) {
-      if (_isConfirmLeaveOpen) return;
-      _isConfirmLeaveOpen = true;
-      final shouldLeave = await showLeaveQuizConfirmationDialog(
-        context,
-        destinationLabel: 'Papan Peringkat',
-      );
-      if (!mounted) return;
-      _isConfirmLeaveOpen = false;
-      if (!shouldLeave) return;
-
-      _resetTimerForNewQuiz();
-      _progress.refreshLeaderboard();
-      setState(() {
-        _activeTab = 1;
-        _cameFromResult = false;
-        _currentIndex = 0;
-        _selectedOptionIndex = null;
-        _hasStartedAnswering = false;
-        _userAnswers = List<int?>.filled(_questions.length, null);
-      });
-      _notifyAiBlockState();
-      return;
-    }
-
-    if (tab == 1) {
-      _progress.refreshLeaderboard();
-    }
-    setState(() {
-      _activeTab = tab;
-      if (tab == 0) {
-        // Reset soal baru ketika kembali ke tab Kuis dari Papan peringkat
-        _cameFromResult = false;
-        _currentIndex = 0;
-        _selectedOptionIndex = null;
-        _hasStartedAnswering = false;
-        _userAnswers = List<int?>.filled(_questions.length, null);
-      }
-    });
     _notifyAiBlockState();
   }
 
@@ -260,8 +214,6 @@ class _KuisScreenState extends State<KuisScreen> {
         _earnedQuizPoints = awardedPoints;
         _previousUserPoints = beforeQuizPoints;
         _userPoints = _progress.points;
-        _hasCompletedQuiz = true;
-        _cameFromResult = false;
         _currentIndex = 0;
         _selectedOptionIndex = _userAnswers[0];
         _stage = _QuizStage.explanation;
@@ -285,26 +237,25 @@ class _KuisScreenState extends State<KuisScreen> {
     }
   }
 
-  /// Dari Hasil Kuis Candi -> diarahkan langsung ke Papan Peringkat
+  /// Dari Hasil Kuis Candi -> diarahkan ke Papan Peringkat di Nav Bawah
   void _goToLeaderboardFromResult() {
     _resetTimerForNewQuiz();
     _progress.refreshLeaderboard();
-    setState(() {
-      _currentIndex = 0;
-      _selectedOptionIndex = null;
-      _hasStartedAnswering = false;
-      _cameFromResult = true;
-      _activeTab = 1; // Buka tab Papan peringkat
-      _stage = _QuizStage.question;
-    });
-    _notifyAiBlockState();
+    if (widget.onOpenLeaderboard != null) {
+      widget.onOpenLeaderboard!.call();
+      return;
+    }
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const PeringkatScreen(showBackButton: true),
+      ),
+    );
   }
 
   void _resetToQuestionStart() {
     _resetTimerForNewQuiz();
     setState(() {
-      _activeTab = 0;
-      _cameFromResult = false;
       _currentIndex = 0;
       _selectedOptionIndex = null;
       _hasStartedAnswering = false;
@@ -313,6 +264,20 @@ class _KuisScreenState extends State<KuisScreen> {
       _stage = _QuizStage.question;
     });
     _notifyAiBlockState();
+  }
+
+  Future<void> _confirmBackToQuizStart() async {
+    if (_isConfirmLeaveOpen) return;
+    _isConfirmLeaveOpen = true;
+    final shouldLeave = await showLeaveQuizConfirmationDialog(
+      context,
+      destinationLabel: 'Tampilan Awal Kuis',
+    );
+    if (!mounted) return;
+    _isConfirmLeaveOpen = false;
+    if (shouldLeave) {
+      _resetToQuestionStart();
+    }
   }
 
   void _handleBack() {
@@ -328,17 +293,8 @@ class _KuisScreenState extends State<KuisScreen> {
         _resetToQuestionStart();
       }
     } else if (_stage == _QuizStage.question) {
-      if (_activeTab == 1) {
-        if (_cameFromResult) {
-          setState(() {
-            _cameFromResult = false;
-            _stage = _QuizStage.result;
-          });
-          _notifyAiBlockState();
-        } else {
-          setState(() => _activeTab = 0);
-          _notifyAiBlockState();
-        }
+      if (_hasActiveQuizProgress) {
+        _confirmBackToQuizStart();
       } else if (_currentIndex > 0) {
         setState(() {
           _currentIndex--;
@@ -367,9 +323,25 @@ class _KuisScreenState extends State<KuisScreen> {
           height: double.infinity,
           color: const Color(0xFF302B27),
           child: SafeArea(
-            bottom: false,
+            bottom: _hasActiveQuizProgress,
             child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 250),
+              duration: const Duration(milliseconds: 300),
+              reverseDuration: const Duration(milliseconds: 220),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              transitionBuilder: (child, animation) {
+                final slide = Tween<Offset>(
+                  begin: const Offset(0.0, 0.035),
+                  end: Offset.zero,
+                ).animate(animation);
+                return FadeTransition(
+                  opacity: animation,
+                  child: SlideTransition(
+                    position: slide,
+                    child: child,
+                  ),
+                );
+              },
               child: _buildCurrentStage(),
             ),
           ),
@@ -382,23 +354,17 @@ class _KuisScreenState extends State<KuisScreen> {
     switch (_stage) {
       case _QuizStage.question:
         return KuisQuestionView(
-          key: ValueKey('question_stage_${_currentIndex}_$_activeTab'),
+          key: const ValueKey('question_stage'),
           question: _questions[_currentIndex],
           currentIndex: _currentIndex,
           totalQuestions: _questions.length,
-          activeTab: _activeTab,
-          onTabChanged: _handleTabChanged,
           secondsLeft: _secondsLeft,
           selectedOptionIndex: _selectedOptionIndex,
           hasStartedAnswering: _hasStartedAnswering,
           onSelectOption: _handleSelectOption,
           onCheckAnswer: _submitOrNextQuestion,
           onBack: _handleBack,
-          userPoints: _userPoints,
-          previousUserPoints: _previousUserPoints,
-          earnedQuizPoints: _earnedQuizPoints,
-          hasCompletedQuiz: _hasCompletedQuiz,
-          cameFromResult: _cameFromResult,
+          showBackButtonOnStart: widget.showBackButtonOnStart,
         );
       case _QuizStage.explanation:
         return KuisExplanationView(
@@ -449,7 +415,11 @@ class _KuisScreenState extends State<KuisScreen> {
           },
           onBackToIntro: () {
             _resetToQuestionStart();
-            widget.onBackToHome?.call();
+            if (widget.onBackToHome != null) {
+              widget.onBackToHome!();
+            } else if (Navigator.canPop(context)) {
+              Navigator.pop(context);
+            }
           },
         );
     }

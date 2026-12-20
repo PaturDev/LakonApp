@@ -1,3 +1,5 @@
+enum MonographType { sejarah, budaya }
+
 class SpecMiniBox {
   final String label;
   final String value;

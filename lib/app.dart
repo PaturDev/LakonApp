@@ -1,10 +1,28 @@
 import 'dart:async';
+import 'dart:ui' show PointerDeviceKind;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import 'features/splash/splash_screen.dart';
+import 'features/home/home_screen.dart';
+import 'features/splash/splash_screen.dart' deferred as splash_feature;
 import 'services/learning_progress_service.dart';
+import 'services/web_platform_helper.dart';
+
+/// Mengaktifkan drag & scroll menggunakan mouse/trackpad di Flutter Web.
+class _LakonScrollBehavior extends MaterialScrollBehavior {
+  const _LakonScrollBehavior();
+
+  @override
+  Set<PointerDeviceKind> get dragDevices => {
+        PointerDeviceKind.touch,
+        PointerDeviceKind.mouse,
+        PointerDeviceKind.trackpad,
+        PointerDeviceKind.stylus,
+        PointerDeviceKind.unknown,
+      };
+}
 
 class LakonApp extends StatefulWidget {
   const LakonApp({super.key});
@@ -18,6 +36,7 @@ class _LakonAppState extends State<LakonApp> with WidgetsBindingObserver {
   StreamSubscription<AuthState>? _authSub;
 
   void _applyImmersiveMode() {
+    if (kIsWeb) return;
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
   }
 
@@ -36,6 +55,9 @@ class _LakonAppState extends State<LakonApp> with WidgetsBindingObserver {
         Supabase.instance.client.auth.onAuthStateChange.listen((authState) {
       if (authState.session != null) {
         _progress.syncWithSupabaseIfLoggedIn();
+        if (kIsWeb) {
+          WebPlatformHelper.cleanOAuthQueryParams();
+        }
       }
       if (mounted) {
         setState(() {});
@@ -47,6 +69,7 @@ class _LakonAppState extends State<LakonApp> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _applyImmersiveMode();
+      _progress.syncWithSupabaseIfLoggedIn();
     }
   }
 
@@ -77,6 +100,7 @@ class _LakonAppState extends State<LakonApp> with WidgetsBindingObserver {
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
         title: 'LakonApp',
+        scrollBehavior: const _LakonScrollBehavior(),
         theme: ThemeData(
           fontFamily: 'Inter',
           colorScheme: ColorScheme.fromSeed(
@@ -93,7 +117,18 @@ class _LakonAppState extends State<LakonApp> with WidgetsBindingObserver {
             child: child ?? const SizedBox.shrink(),
           );
         },
-        home: const SplashScreen(),
+        home: kIsWeb
+            ? const HomeScreen()
+            : FutureBuilder<void>(
+                future: splash_feature.loadLibrary(),
+                builder: (context, snap) {
+                  if (snap.connectionState == ConnectionState.done &&
+                      !snap.hasError) {
+                    return splash_feature.SplashScreen();
+                  }
+                  return const ColoredBox(color: Color(0xFF1A1612));
+                },
+              ),
       ),
     );
   }

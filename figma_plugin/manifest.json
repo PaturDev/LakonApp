@@ -1,0 +1,12 @@
+{
+  "name": "LakonApp UI Builder (42 Screens)",
+  "id": "lakonapp-local-ui-builder-42",
+  "api": "1.0.0",
+  "main": "code.js",
+  "ui": "ui.html",
+  "editorType": ["figma"],
+  "documentAccess": "dynamic-page",
+  "networkAccess": {
+    "allowedDomains": ["none"]
+  }
+}

@@ -140,49 +140,56 @@ class PasporSubScreenHeader extends StatelessWidget {
     return Container(
       width: double.infinity,
       color: PasporColors.headerDark,
-      padding: const EdgeInsets.fromLTRB(12, 10, 18, 18),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          IconButton(
-            onPressed: onBack,
-            icon: const Icon(
-              Icons.chevron_left_rounded,
-              color: PasporColors.creamText,
-              size: 28,
-            ),
-            tooltip: 'Kembali',
-          ),
-          const SizedBox(width: 4),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1120),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 18, 18),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontFamily: 'Lora',
-                    fontFamilyFallback: kPasporLoraFallback,
-                    fontSize: 25,
-                    fontWeight: FontWeight.w500,
+                IconButton(
+                  onPressed: onBack,
+                  icon: const Icon(
+                    Icons.chevron_left_rounded,
                     color: PasporColors.creamText,
-                    height: 1.15,
+                    size: 28,
                   ),
+                  tooltip: 'Kembali',
                 ),
-                const SizedBox(height: 3),
-                Text(
-                  subtitle,
-                  style: const TextStyle(
-                    fontFamily: 'Inter',
-                    fontFamilyFallback: kPasporInterFallback,
-                    fontSize: 12,
-                    color: PasporColors.creamMuted,
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: const TextStyle(
+                          fontFamily: 'Lora',
+                          fontFamilyFallback: kPasporLoraFallback,
+                          fontSize: 25,
+                          fontWeight: FontWeight.w500,
+                          color: PasporColors.creamText,
+                          height: 1.15,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        subtitle,
+                        style: const TextStyle(
+                          fontFamily: 'Inter',
+                          fontFamilyFallback: kPasporInterFallback,
+                          fontSize: 12,
+                          color: PasporColors.creamMuted,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }

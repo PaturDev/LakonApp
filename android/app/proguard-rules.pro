@@ -9,6 +9,9 @@
 -keep class io.flutter.embedding.** { *; }
 -keep class io.flutter.plugins.** { *; }
 
+# Suppress missing-class errors for optional Play Store deferred components referenced by Flutter embedding
+-dontwarn com.google.android.play.core.**
+
 # Keep MainActivity entry point
 -keep class com.example.project_jawa.MainActivity { *; }
 

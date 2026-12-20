@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../models/candi_3d_data.dart';
+import '../../../widgets/lakon_asset_icon.dart';
 
 const List<String> kLoraFallback = ['Georgia', 'serif'];
 const List<String> kInterFallback = ['Roboto', 'sans-serif'];
@@ -7,11 +8,13 @@ const List<String> kInterFallback = ['Roboto', 'sans-serif'];
 class Candi3DCard extends StatelessWidget {
   final Candi3DItem item;
   final VoidCallback onOpen3D;
+  final bool inGrid;
 
   const Candi3DCard({
     super.key,
     required this.item,
     required this.onOpen3D,
+    this.inGrid = false,
   });
 
   @override
@@ -23,20 +26,16 @@ class Candi3DCard extends StatelessWidget {
     final thumbHeight = isLarge ? 104.0 : 94.0;
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 14),
+      margin: inGrid ? EdgeInsets.zero : const EdgeInsets.only(bottom: 14),
       decoration: BoxDecoration(
         color: const Color(0xFF494035),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: const Color(0xFF7D6E59).withValues(alpha: 0.65),
-          width: 1.0,
-        ),
+        borderRadius: BorderRadius.circular(8),
       ),
       child: Material(
         color: Colors.transparent,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(8),
         child: InkWell(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(8),
           onTap: onOpen3D,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 12, 16, 12),
@@ -79,10 +78,10 @@ class Candi3DCard extends StatelessWidget {
                                   filterQuality: FilterQuality.medium,
                                   errorBuilder: (context, error, stackTrace) =>
                                       const Center(
-                                    child: Icon(
-                                      Icons.view_in_ar_rounded,
+                                    child: LakonAssetIcon(
+                                      LakonAssetIcon.threeD,
                                       color: Color(0xFFC8A870),
-                                      size: 40,
+                                      size: 38,
                                     ),
                                   ),
                                 )
@@ -91,10 +90,10 @@ class Candi3DCard extends StatelessWidget {
                                   fit: BoxFit.contain,
                                   errorBuilder: (context, error, stackTrace) =>
                                       const Center(
-                                    child: Icon(
-                                      Icons.view_in_ar_rounded,
+                                    child: LakonAssetIcon(
+                                      LakonAssetIcon.threeD,
                                       color: Color(0xFFC8A870),
-                                      size: 40,
+                                      size: 38,
                                     ),
                                   ),
                                 ),
@@ -113,7 +112,7 @@ class Candi3DCard extends StatelessWidget {
                     children: [
                       // Nomor urut & Kawasan
                       Text(
-                        '${item.orderNumber} / ${item.region}',
+                        item.region,
                         style: const TextStyle(
                           fontFamily: 'Inter',
                           fontFamilyFallback: kInterFallback,

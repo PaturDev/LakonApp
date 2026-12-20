@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../services/ai_chat_cache.dart';
 import '../../services/ai_service.dart';
 import '../../services/learning_progress_service.dart';
+import '../home/widgets/christmas_hero_effects.dart';
 
 class AIScreen extends StatefulWidget {
   const AIScreen({super.key});
@@ -21,10 +22,11 @@ class _AIScreenState extends State<AIScreen> {
   final LearningProgressService _progress = LearningProgressService.instance;
 
   bool _isLoading = false;
+  int? _selectedSuggestionIndex;
 
   static const List<Map<String, dynamic>> _suggestions = [
     {
-      'icon': Icons.account_balance_outlined,
+      'icon': Icons.auto_stories_outlined,
       'text': 'Jelaskan Candi Borobudur',
     },
     {
@@ -80,6 +82,7 @@ class _AIScreenState extends State<AIScreen> {
     setState(() {
       _chatCache.addMessage(role: 'user', text: question);
       _isLoading = true;
+      _selectedSuggestionIndex = null;
     });
 
     _messageController.clear();
@@ -152,15 +155,27 @@ class _AIScreenState extends State<AIScreen> {
 
     return Scaffold(
       backgroundColor: const Color(0xFF494035),
-      body: SafeArea(
-        child: Column(
-          children: [
+      body: Stack(
+        children: [
+          if (isChristmasSeasonNow())
+            const Positioned.fill(
+              child: ChristmasHeroParticles(
+                active: true,
+                showStringLights: false,
+              ),
+            ),
+          SafeArea(
+            child: Column(
+              children: [
             // ===================================================================
             // HEADER (1 Klik Langsung Kembali + Tombol Bersihkan Riwayat Opsional)
             // ===================================================================
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 12, 18, 10),
-              child: Row(
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1040),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 12, 18, 10),
+                  child: Row(
                 children: [
                   GestureDetector(
                     onTap: _handleExit,
@@ -229,6 +244,8 @@ class _AIScreenState extends State<AIScreen> {
                 ],
               ),
             ),
+              ),
+            ),
 
             // ===================================================================
             // KONTEN UTAMA (AWAL vs MODE CHAT TERSIMPAN)
@@ -236,24 +253,13 @@ class _AIScreenState extends State<AIScreen> {
             Expanded(
               child: Center(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 600),
+                  constraints: const BoxConstraints(maxWidth: 1040),
                   child: ListView(
                     controller: _scrollController,
                     physics: const ClampingScrollPhysics(),
                     padding: const EdgeInsets.fromLTRB(18, 8, 18, 24),
                     children: [
                   if (!hasStartedChat) ...[
-                    const Text(
-                      'F · MELANJUTKAN RASA INGIN TAHU / 15',
-                      style: TextStyle(
-                        fontFamily: 'Inter',
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 0.4,
-                        color: Color(0xFFC9C1B4),
-                      ),
-                    ),
-                    const SizedBox(height: 22),
 
                     // Ikon Sparkle Tengah
                     Center(
@@ -262,7 +268,7 @@ class _AIScreenState extends State<AIScreen> {
                         height: 72,
                         decoration: BoxDecoration(
                           color: const Color(0xFFC9C1AE),
-                          borderRadius: BorderRadius.circular(22),
+                          borderRadius: BorderRadius.circular(8),
                         ),
                         child: const Icon(
                           Icons.auto_awesome_outlined,
@@ -301,19 +307,30 @@ class _AIScreenState extends State<AIScreen> {
                     ),
                     const SizedBox(height: 12),
 
-                    ..._suggestions.map((item) {
+                    ...List.generate(_suggestions.length, (idx) {
+                      final item = _suggestions[idx];
                       final text = item['text'] as String;
                       final icon = item['icon'] as IconData;
+                      final isPicked = _selectedSuggestionIndex == idx;
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 10),
                         child: Material(
-                          color: const Color(0xFFC9C1AE),
-                          borderRadius: BorderRadius.circular(14),
+                          color: isPicked
+                              ? const Color(0xFFB3A995)
+                              : const Color(0xFFC9C1AE),
+                          borderRadius: BorderRadius.circular(6),
                           child: InkWell(
-                            borderRadius: BorderRadius.circular(14),
+                            borderRadius: BorderRadius.circular(6),
+                            splashColor:
+                                const Color(0xFF14110E).withValues(alpha: 0.14),
                             onTap: () {
                               setState(() {
+                                _selectedSuggestionIndex = idx;
                                 _messageController.text = text;
+                                _messageController.selection =
+                                    TextSelection.fromPosition(
+                                  TextPosition(offset: text.length),
+                                );
                               });
                             },
                             child: Container(
@@ -326,17 +343,23 @@ class _AIScreenState extends State<AIScreen> {
                                   Icon(
                                     icon,
                                     size: 20,
-                                    color: const Color(0xFF2B241D),
+                                    color: isPicked
+                                        ? const Color(0xFF050403)
+                                        : const Color(0xFF15110D),
                                   ),
                                   const SizedBox(width: 12),
                                   Expanded(
                                     child: Text(
                                       text,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontFamily: 'Inter',
                                         fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        color: Color(0xFF2B241D),
+                                        fontWeight: isPicked
+                                            ? FontWeight.w700
+                                            : FontWeight.w600,
+                                        color: isPicked
+                                            ? const Color(0xFF050403)
+                                            : const Color(0xFF15110D),
                                       ),
                                     ),
                                   ),
@@ -372,11 +395,7 @@ class _AIScreenState extends State<AIScreen> {
                               ),
                               decoration: BoxDecoration(
                                 color: const Color(0xFF342F27),
-                                borderRadius: BorderRadius.circular(18),
-                                border: Border.all(
-                                  color: const Color(0xFF836D4B),
-                                  width: 1,
-                                ),
+                                borderRadius: BorderRadius.circular(8),
                               ),
                               child: SelectableText(
                                 text,
@@ -406,7 +425,7 @@ class _AIScreenState extends State<AIScreen> {
                           padding: const EdgeInsets.all(16),
                           decoration: BoxDecoration(
                             color: const Color(0xFFC9C1AE),
-                            borderRadius: BorderRadius.circular(18),
+                            borderRadius: BorderRadius.circular(8),
                           ),
                           child: const Row(
                             children: [
@@ -446,90 +465,82 @@ class _AIScreenState extends State<AIScreen> {
                   ),
                   const SizedBox(height: 8),
 
-                  TextField(
-                    controller: _messageController,
-                    enabled: !_isLoading,
-                    minLines: 2,
-                    maxLines: 4,
-                    textCapitalization: TextCapitalization.sentences,
-                    onSubmitted: (_) => _sendMessage(),
-                    cursorColor: const Color(0xFF342F27),
-                    style: const TextStyle(
-                      fontFamily: 'Inter',
-                      fontSize: 13.5,
-                      color: Color(0xFF2B241D),
-                    ),
-                    decoration: InputDecoration(
-                      hintText: 'Jelaskan Candi Borobudur',
-                      hintStyle: const TextStyle(
-                        fontFamily: 'Inter',
-                        fontSize: 13.5,
-                        color: Color(0xFF6B6357),
-                      ),
-                      filled: true,
-                      fillColor: const Color(0xFFC9C1AE),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 16,
-                      ),
-                      suffixIcon: const Icon(
-                        Icons.mic_none_rounded,
-                        color: Color(0xFF494035),
-                        size: 20,
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(18),
-                        borderSide: BorderSide.none,
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(18),
-                        borderSide: const BorderSide(
-                          color: Color(0xFF836D4B),
-                          width: 1.4,
-                        ),
-                      ),
-                    ),
-                  ),
-
-                  const SizedBox(height: 18),
-
-                  GestureDetector(
-                    onTap: _isLoading ? null : _sendMessage,
-                    child: Opacity(
-                      opacity: _isLoading ? 0.6 : 1.0,
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(vertical: 15),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF342F27),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: const Color(0xFF836D4B),
-                            width: 1.2,
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _messageController,
+                          enabled: !_isLoading,
+                          minLines: 1,
+                          maxLines: 4,
+                          textCapitalization: TextCapitalization.sentences,
+                          onChanged: (_) {
+                            if (_selectedSuggestionIndex != null) {
+                              setState(() => _selectedSuggestionIndex = null);
+                            }
+                          },
+                          onSubmitted: (_) => _sendMessage(),
+                          cursorColor: const Color(0xFF0A0806),
+                          style: const TextStyle(
+                            fontFamily: 'Inter',
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF0A0806),
                           ),
-                        ),
-                        child: const Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              'Kirim pertanyaan',
-                              style: TextStyle(
-                                fontFamily: 'Inter',
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                color: Color(0xFFF5F1E8),
+                          decoration: InputDecoration(
+                            hintText: 'Ketik di sini...',
+                            hintStyle: const TextStyle(
+                              fontFamily: 'Inter',
+                              fontSize: 13.5,
+                              color: Color(0xFF4F483E),
+                            ),
+                            filled: true,
+                            fillColor: const Color(0xFFC9C1AE),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 15,
+                              vertical: 15,
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: BorderSide.none,
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: const BorderSide(
+                                color: Color(0xFF231E18),
+                                width: 1.4,
                               ),
                             ),
-                            SizedBox(width: 8),
-                            Icon(
-                              Icons.arrow_forward_rounded,
-                              size: 18,
-                              color: Color(0xFFF5F1E8),
-                            ),
-                          ],
+                          ),
                         ),
                       ),
-                    ),
+                      const SizedBox(width: 8),
+                      Tooltip(
+                        message: 'Kirim pertanyaan',
+                        child: Material(
+                          color: _isLoading
+                              ? const Color(0xFF342F27).withValues(alpha: 0.55)
+                              : const Color(0xFF231E18),
+                          borderRadius: BorderRadius.circular(8),
+                          child: InkWell(
+                            onTap: _isLoading ? null : _sendMessage,
+                            borderRadius: BorderRadius.circular(8),
+                            child: const SizedBox(
+                              width: 52,
+                              height: 52,
+                              child: Center(
+                                child: Icon(
+                                  Icons.send_rounded,
+                                  size: 20,
+                                  color: Color(0xFFF5F1E8),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
                   ),
@@ -538,6 +549,8 @@ class _AIScreenState extends State<AIScreen> {
             ),
           ],
         ),
+      ),
+        ],
       ),
     );
   }
@@ -548,7 +561,7 @@ class _AIScreenState extends State<AIScreen> {
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: const Color(0xFFC9C1AE),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(8),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

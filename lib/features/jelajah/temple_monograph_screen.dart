@@ -1,14 +1,16 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../models/candi_3d_data.dart';
 import '../../models/candi_monograph_data.dart';
 import '../../services/learning_progress_service.dart';
+import '../../widgets/lakon_asset_icon.dart';
 import 'temple_3d_view_screen.dart';
+
+export '../../models/candi_monograph_data.dart' show MonographType;
 
 const List<String> _kLoraFallback = ['Georgia', 'serif'];
 const List<String> _kInterFallback = ['Roboto', 'sans-serif'];
-
-enum MonographType { sejarah, budaya }
 
 class TempleMonographScreen extends StatefulWidget {
   final String initialTempleId;
@@ -25,17 +27,18 @@ class TempleMonographScreen extends StatefulWidget {
 }
 
 class _TempleMonographScreenState extends State<TempleMonographScreen> {
-  static const int _minReadSeconds = 4;
-  static const double _scrollCompletionThreshold = 0.80;
+  static const int _bottomHoldSeconds = 3;
+  static const double _bottomTolerancePx = 28.0;
 
   final ScrollController _scrollController = ScrollController();
   final LearningProgressService _progress = LearningProgressService.instance;
 
   late int _currentIndex;
-  Timer? _readTimer;
-  int _readSecondsOnCurrent = 0;
-  double _currentScrollFraction = 0.0;
-  bool _hasMarkedCurrentSession = false;
+  Timer? _bottomDelayTimer;
+  bool _isDelayPending = false;
+
+  String get _currentSection =>
+      widget.type == MonographType.sejarah ? 'sejarah' : 'budaya';
 
   @override
   void initState() {
@@ -50,25 +53,20 @@ class _TempleMonographScreenState extends State<TempleMonographScreen> {
 
   @override
   void dispose() {
-    _readTimer?.cancel();
+    _bottomDelayTimer?.cancel();
     _scrollController.removeListener(_handleScroll);
     _scrollController.dispose();
     super.dispose();
   }
 
   void _startReadingTrackerForCurrent() {
-    _readTimer?.cancel();
-    _readSecondsOnCurrent = 0;
-    _currentScrollFraction = 0.0;
-    _hasMarkedCurrentSession = false;
+    _bottomDelayTimer?.cancel();
+    _isDelayPending = false;
 
-    _readTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (!mounted) {
-        timer.cancel();
-        return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _checkIfAtBottom();
       }
-      _readSecondsOnCurrent++;
-      _evaluateReadingCompletion();
     });
   }
 
@@ -79,40 +77,58 @@ class _TempleMonographScreenState extends State<TempleMonographScreen> {
         ? 1.0
         : (_scrollController.offset / maxScroll).clamp(0.0, 1.0);
 
-    if ((fraction - _currentScrollFraction).abs() >= 0.02 || fraction >= 0.99) {
-      if (mounted) {
-        setState(() => _currentScrollFraction = fraction);
-      }
-    }
-
     final temple = CandiMonograph.list[_currentIndex];
     _progress.updateReadingScroll(temple.id, fraction);
-    _evaluateReadingCompletion();
+    _checkIfAtBottom();
   }
 
-  Future<void> _evaluateReadingCompletion() async {
-    if (_hasMarkedCurrentSession) return;
-    if (_readSecondsOnCurrent < _minReadSeconds) return;
-
-    final maxScroll = _scrollController.hasClients
-        ? _scrollController.position.maxScrollExtent
-        : 0.0;
-    final reachedBottom = maxScroll <= 0 ||
-        _currentScrollFraction >= _scrollCompletionThreshold;
-    if (!reachedBottom) return;
-
-    _hasMarkedCurrentSession = true;
+  void _checkIfAtBottom() {
+    if (!mounted || !_scrollController.hasClients) return;
     final temple = CandiMonograph.list[_currentIndex];
-    final section =
-        widget.type == MonographType.sejarah ? 'sejarah' : 'budaya';
+    if (_progress.isSectionRead(temple.id, _currentSection) ||
+        _isDelayPending) {
+      return;
+    }
+
+    final pos = _scrollController.position;
+    final isAtBottom = pos.maxScrollExtent <= 0 ||
+        pos.pixels >= pos.maxScrollExtent - _bottomTolerancePx;
+    if (isAtBottom) {
+      _startBottomDelay();
+    }
+  }
+
+  void _startBottomDelay() {
+    _bottomDelayTimer?.cancel();
+    _isDelayPending = true;
+    _bottomDelayTimer = Timer(
+      const Duration(seconds: _bottomHoldSeconds),
+      () {
+        if (mounted) {
+          _completeCurrentSection();
+        }
+      },
+    );
+  }
+
+  Future<void> _completeCurrentSection() async {
+    final temple = CandiMonograph.list[_currentIndex];
+    final section = _currentSection;
     final newlyCompleted = await _progress.markTempleRead(
       temple.id,
       section: section,
     );
 
     if (!mounted) return;
-    setState(() {});
+    setState(() {
+      _isDelayPending = false;
+    });
+
     if (newlyCompleted) {
+      final isSejarah = widget.type == MonographType.sejarah;
+      final sectionLabel = isSejarah ? 'Sejarah' : 'Budaya';
+      final message = '$sectionLabel ${temple.name} tuntas.';
+
       ScaffoldMessenger.of(context).hideCurrentSnackBar();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -126,7 +142,7 @@ class _TempleMonographScreenState extends State<TempleMonographScreen> {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  '${temple.name} tercatat tuntas di Paspor Candi (+${LearningProgressService.lessonXpReward} poin)',
+                  message,
                   style: const TextStyle(
                     fontFamily: 'Inter',
                     fontFamilyFallback: _kInterFallback,
@@ -140,10 +156,9 @@ class _TempleMonographScreenState extends State<TempleMonographScreen> {
           ),
           backgroundColor: const Color(0xFF433A31),
           behavior: SnackBarBehavior.floating,
-          duration: const Duration(seconds: 3),
+          duration: const Duration(milliseconds: 2400),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-            side: const BorderSide(color: Color(0xFFB49658), width: 1),
+            borderRadius: BorderRadius.circular(6),
           ),
         ),
       );
@@ -190,9 +205,12 @@ class _TempleMonographScreenState extends State<TempleMonographScreen> {
         child: Column(
           children: [
             // 1. Top Bar Minimalis: Tombol Kembali + Judul Ringkas + Indikator Urutan
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-              child: Row(
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1080),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                  child: Row(
                 children: [
                   GestureDetector(
                     onTap: () => Navigator.pop(context),
@@ -247,7 +265,8 @@ class _TempleMonographScreenState extends State<TempleMonographScreen> {
                   ListenableBuilder(
                     listenable: _progress,
                     builder: (context, _) {
-                      final isCompleted = _progress.isTempleCompleted(temple.id);
+                      final isCompleted =
+                          _progress.isSectionRead(temple.id, _currentSection);
                       return Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 10,
@@ -255,14 +274,7 @@ class _TempleMonographScreenState extends State<TempleMonographScreen> {
                         ),
                         decoration: BoxDecoration(
                           color: const Color(0xFF433A31),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: isCompleted
-                                ? const Color(0xFFD8BF8A).withValues(alpha: 0.7)
-                                : const Color(0xFF6B5E4E)
-                                    .withValues(alpha: 0.55),
-                            width: 1,
-                          ),
+                          borderRadius: BorderRadius.circular(6),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
@@ -293,30 +305,34 @@ class _TempleMonographScreenState extends State<TempleMonographScreen> {
                 ],
               ),
             ),
-
-            // 1b. Garis tipis progres pembacaan
-            ListenableBuilder(
-              listenable: _progress,
-              builder: (context, _) {
-                final done = _progress.isTempleCompleted(temple.id);
-                final progressVal = done ? 1.0 : _currentScrollFraction;
-                return LinearProgressIndicator(
-                  value: progressVal,
-                  minHeight: 2.5,
-                  backgroundColor: const Color(0xFF494035),
-                  valueColor: AlwaysStoppedAnimation<Color>(
-                    done ? const Color(0xFFD8BF8A) : const Color(0xFFB49658),
-                  ),
-                );
-              },
+              ),
             ),
 
-            // 2. Konten Scrollable
+            // 2. Konten Scrollable (tanpa garis progres & scroll bar)
             Expanded(
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 620),
-                  child: ListView(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 300),
+                reverseDuration: const Duration(milliseconds: 200),
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeInCubic,
+                transitionBuilder: (child, animation) => FadeTransition(
+                  opacity: animation,
+                  child: SlideTransition(
+                    position: Tween<Offset>(
+                      begin: const Offset(0.0, 0.03),
+                      end: Offset.zero,
+                    ).animate(animation),
+                    child: child,
+                  ),
+                ),
+                child: Center(
+                  key: ValueKey('monograph_${temple.id}_$_currentSection'),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1080),
+                    child: ScrollConfiguration(
+                      behavior: ScrollConfiguration.of(context)
+                          .copyWith(scrollbars: false),
+                      child: ListView(
                     controller: _scrollController,
                     physics: const ClampingScrollPhysics(),
                     padding: EdgeInsets.fromLTRB(
@@ -359,14 +375,14 @@ class _TempleMonographScreenState extends State<TempleMonographScreen> {
                       padding: const EdgeInsets.symmetric(vertical: 15),
                       decoration: BoxDecoration(
                         color: const Color(0xFFB69758),
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(6),
                       ),
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          const Icon(
-                            Icons.view_in_ar_rounded,
-                            size: 18,
+                          const LakonAssetIcon(
+                            LakonAssetIcon.threeD,
+                            size: 17,
                             color: Color(0xFF211C18),
                           ),
                           const SizedBox(width: 8),
@@ -404,12 +420,7 @@ class _TempleMonographScreenState extends State<TempleMonographScreen> {
                         ),
                         decoration: BoxDecoration(
                           color: const Color(0xFF494035),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color:
-                                const Color(0xFF6B5E4E).withValues(alpha: 0.6),
-                            width: 1,
-                          ),
+                          borderRadius: BorderRadius.circular(6),
                         ),
                         child: Row(
                           children: [
@@ -448,19 +459,21 @@ class _TempleMonographScreenState extends State<TempleMonographScreen> {
                         ),
                       ),
                     )
-                  else
-                    _buildPrevNextCards(
-                      prevTemple: CandiMonograph.list[_currentIndex - 1],
-                      prevIndex: _currentIndex - 1,
-                      nextTemple: nextTemple,
-                      nextIndex: nextIndex,
-                      isLastTemple:
-                          _currentIndex == CandiMonograph.list.length - 1,
-                      currentTemple: temple,
-                    ),
+                    else
+                      _buildPrevNextCards(
+                        prevTemple: CandiMonograph.list[_currentIndex - 1],
+                        prevIndex: _currentIndex - 1,
+                        nextTemple: nextTemple,
+                        nextIndex: nextIndex,
+                        isLastTemple:
+                            _currentIndex == CandiMonograph.list.length - 1,
+                        currentTemple: temple,
+                      ),
                     ],
                   ),
+                  ),
                 ),
+              ),
               ),
             ),
           ],
@@ -471,10 +484,18 @@ class _TempleMonographScreenState extends State<TempleMonographScreen> {
 
   Widget _buildHeroCard(CandiMonograph temple) {
     final screenWidth = MediaQuery.sizeOf(context).width;
-    final heroHeight = (screenWidth * 0.56).clamp(216.0, 286.0);
+    final heroHeight = screenWidth >= 960
+        ? 340.0
+        : (screenWidth * 0.56).clamp(216.0, 300.0);
+
+    final heroAsset =
+        (screenWidth >= 760 &&
+                temple.imageAsset == 'assets/images/home/borobudurbg.jpeg')
+            ? 'assets/images/semua/borobudurB.jpeg'
+            : temple.imageAsset;
 
     return ClipRRect(
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: BorderRadius.circular(8),
       child: SizedBox(
         height: heroHeight,
         width: double.infinity,
@@ -482,8 +503,9 @@ class _TempleMonographScreenState extends State<TempleMonographScreen> {
           fit: StackFit.expand,
           children: [
             Image.asset(
-              temple.imageAsset,
+              heroAsset,
               fit: BoxFit.cover,
+              cacheWidth: kIsWeb ? 1080 : null,
               errorBuilder: (_, _, _) =>
                   Container(color: const Color(0xFF494035)),
             ),
@@ -515,17 +537,11 @@ class _TempleMonographScreenState extends State<TempleMonographScreen> {
                   ),
                   decoration: BoxDecoration(
                     color: const Color(0xFF241F1A).withValues(alpha: 0.82),
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(4),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(
-                        Icons.temple_buddhist_outlined,
-                        size: 13,
-                        color: Color(0xFFD8BF8A),
-                      ),
-                      const SizedBox(width: 6),
                       Flexible(
                         child: Text(
                           temple.highlightBadge,
@@ -558,12 +574,8 @@ class _TempleMonographScreenState extends State<TempleMonographScreen> {
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF4A3D28).withValues(alpha: 0.9),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: const Color(0xFFD8BF8A).withValues(alpha: 0.6),
-                        width: 0.8,
-                      ),
+                      color: const Color(0xFF3E3429).withValues(alpha: 0.92),
+                      borderRadius: BorderRadius.circular(6),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -644,40 +656,50 @@ class _TempleMonographScreenState extends State<TempleMonographScreen> {
 
   Widget _buildSectionHeader(String title, String trailing) {
     return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 3,
-              height: 14,
-              decoration: BoxDecoration(
-                color: const Color(0xFFD8BF8A),
-                borderRadius: BorderRadius.circular(2),
+        Expanded(
+          child: Row(
+            children: [
+              Container(
+                width: 3,
+                height: 14,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFD8BF8A),
+                  borderRadius: BorderRadius.circular(2),
+                ),
               ),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              title,
-              style: const TextStyle(
-                fontFamily: 'Inter',
-                fontFamilyFallback: _kInterFallback,
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.9,
-                color: Color(0xFFF2E7D1),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: 'Inter',
+                    fontFamilyFallback: _kInterFallback,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.9,
+                    color: Color(0xFFF2E7D1),
+                  ),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-        Text(
-          trailing,
-          style: const TextStyle(
-            fontFamily: 'Inter',
-            fontFamilyFallback: _kInterFallback,
-            fontSize: 11,
-            color: Color(0xFFB0A699),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Text(
+            trailing,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.right,
+            style: const TextStyle(
+              fontFamily: 'Inter',
+              fontFamilyFallback: _kInterFallback,
+              fontSize: 11,
+              color: Color(0xFFB0A699),
+            ),
           ),
         ),
       ],
@@ -706,11 +728,7 @@ class _TempleMonographScreenState extends State<TempleMonographScreen> {
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: const Color(0xFF494035),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: const Color(0xFF6B5E4E).withValues(alpha: 0.45),
-                  width: 1,
-                ),
+                borderRadius: BorderRadius.circular(8),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -766,11 +784,7 @@ class _TempleMonographScreenState extends State<TempleMonographScreen> {
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: const Color(0xFF494035),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: const Color(0xFF6B5E4E).withValues(alpha: 0.45),
-                  width: 1,
-                ),
+                borderRadius: BorderRadius.circular(8),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
@@ -963,7 +977,7 @@ class _TempleMonographScreenState extends State<TempleMonographScreen> {
       case 'spiral':
         return Icons.cyclone_rounded;
       case 'temple':
-        return Icons.temple_buddhist_outlined;
+        return Icons.auto_stories_outlined;
       case 'book':
         return Icons.menu_book_outlined;
       case 'tree':
@@ -1151,10 +1165,7 @@ class _TempleMonographScreenState extends State<TempleMonographScreen> {
                       ),
                       decoration: BoxDecoration(
                         color: const Color(0xFF5C363F),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: const Color(0xFFD99E9E).withValues(alpha: 0.35),
-                        ),
+                        borderRadius: BorderRadius.circular(4),
                       ),
                       child: Text(
                         block.trailing!,
@@ -1202,10 +1213,7 @@ class _TempleMonographScreenState extends State<TempleMonographScreen> {
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: const Color(0xFF494035),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: const Color(0xFF6B5E4E).withValues(alpha: 0.45),
-                  ),
+                  borderRadius: BorderRadius.circular(6),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1256,10 +1264,7 @@ class _TempleMonographScreenState extends State<TempleMonographScreen> {
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: const Color(0xFF494035),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: const Color(0xFF6B5E4E).withValues(alpha: 0.45),
-          ),
+          borderRadius: BorderRadius.circular(8),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1349,10 +1354,7 @@ class _TempleMonographScreenState extends State<TempleMonographScreen> {
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: const Color(0xFF494035),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: const Color(0xFF6B5E4E).withValues(alpha: 0.45),
-          ),
+          borderRadius: BorderRadius.circular(8),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1362,8 +1364,7 @@ class _TempleMonographScreenState extends State<TempleMonographScreen> {
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: const Color(0xFF28231E),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: const Color(0xFF5D5244)),
+                borderRadius: BorderRadius.circular(6),
               ),
               child: Column(
                 children: [
@@ -1408,7 +1409,7 @@ class _TempleMonographScreenState extends State<TempleMonographScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       _buildAzimuthNode(
-                        icon: Icons.temple_buddhist_outlined,
+                        icon: Icons.spa_outlined,
                         title: 'Mendut',
                         sub: 'Awal Niat',
                         dist: '0.0 km',
@@ -1436,7 +1437,7 @@ class _TempleMonographScreenState extends State<TempleMonographScreen> {
                         ),
                       ),
                       _buildAzimuthNode(
-                        icon: Icons.account_balance_outlined,
+                        icon: Icons.explore_outlined,
                         title: 'Borobudur',
                         sub: 'Puncak Nirwana',
                         dist: 'Jarak 1.750 m',
@@ -1480,10 +1481,7 @@ class _TempleMonographScreenState extends State<TempleMonographScreen> {
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: const Color(0xFF494035),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: const Color(0xFF6B5E4E).withValues(alpha: 0.45),
-          ),
+          borderRadius: BorderRadius.circular(8),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1671,10 +1669,7 @@ class _TempleMonographScreenState extends State<TempleMonographScreen> {
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
                   color: const Color(0xFF423A30),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: const Color(0xFF6B5E4E).withValues(alpha: 0.45),
-                  ),
+                  borderRadius: BorderRadius.circular(6),
                 ),
                 child: Text(
                   block.calloutBox!,
@@ -1758,10 +1753,7 @@ class _TempleMonographScreenState extends State<TempleMonographScreen> {
         margin: const EdgeInsets.only(bottom: 12),
         decoration: BoxDecoration(
           color: const Color(0xFF494035),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: const Color(0xFF6B5E4E).withValues(alpha: 0.45),
-          ),
+          borderRadius: BorderRadius.circular(8),
         ),
         clipBehavior: Clip.antiAlias,
         child: Column(
@@ -1771,18 +1763,27 @@ class _TempleMonographScreenState extends State<TempleMonographScreen> {
               Container(
                 width: double.infinity,
                 color: const Color(0xFF28231E),
-                child: Image.asset(
-                  block.imageAsset!,
-                  width: double.infinity,
-                  fit: BoxFit.cover,
-                  filterQuality: FilterQuality.high,
-                  errorBuilder: (_, _, _) => const SizedBox(
-                    height: 150,
-                    child: Center(
-                      child: Icon(
-                        Icons.image_not_supported_outlined,
-                        color: Color(0xFF8C7E6A),
-                        size: 28,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 520),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: Image.asset(
+                        block.imageAsset!,
+                        width: double.infinity,
+                        fit: BoxFit.contain,
+                        filterQuality: FilterQuality.high,
+                        errorBuilder: (_, _, _) => const SizedBox(
+                          height: 150,
+                          child: Center(
+                            child: Icon(
+                              Icons.image_not_supported_outlined,
+                              color: Color(0xFF8C7E6A),
+                              size: 28,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -1840,11 +1841,7 @@ class _TempleMonographScreenState extends State<TempleMonographScreen> {
                             ),
                             decoration: BoxDecoration(
                               color: const Color(0xFF3A332A),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: const Color(0xFF6B5E4E)
-                                    .withValues(alpha: 0.45),
-                              ),
+                              borderRadius: BorderRadius.circular(6),
                             ),
                             child: Text(
                               block.badge!,
@@ -2041,7 +2038,7 @@ class _TempleMonographScreenState extends State<TempleMonographScreen> {
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
                         color: const Color(0xFF28231E),
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(6),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2136,13 +2133,7 @@ class _TempleMonographScreenState extends State<TempleMonographScreen> {
                           color: isHighlightSub
                               ? const Color(0xFF584A38)
                               : const Color(0xFF3E362D),
-                          borderRadius: BorderRadius.circular(13),
-                          border: isHighlightSub
-                              ? Border.all(
-                                  color: const Color(0xFFD8BF8A)
-                                      .withValues(alpha: 0.32),
-                                )
-                              : null,
+                          borderRadius: BorderRadius.circular(8),
                         ),
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -2505,7 +2496,7 @@ class _TempleMonographScreenState extends State<TempleMonographScreen> {
 
   Widget _buildDynastyCard(DynastyInfoCard card) {
     IconData iconData = Icons.translate_rounded;
-    if (card.iconType == 'founder') iconData = Icons.account_balance_outlined;
+    if (card.iconType == 'founder') iconData = Icons.auto_stories_outlined;
     if (card.iconType == 'architect') iconData = Icons.architecture_rounded;
     if (card.iconType == 'epigraphy') iconData = Icons.history_edu_outlined;
 
@@ -2514,11 +2505,7 @@ class _TempleMonographScreenState extends State<TempleMonographScreen> {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: const Color(0xFF494035),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: const Color(0xFF6B5E4E).withValues(alpha: 0.45),
-          width: 1,
-        ),
+        borderRadius: BorderRadius.circular(8),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2530,7 +2517,7 @@ class _TempleMonographScreenState extends State<TempleMonographScreen> {
                 height: 30,
                 decoration: BoxDecoration(
                   color: const Color(0xFF3A332A),
-                  borderRadius: BorderRadius.circular(9),
+                  borderRadius: BorderRadius.circular(6),
                 ),
                 child: Icon(
                   iconData,
@@ -2560,11 +2547,7 @@ class _TempleMonographScreenState extends State<TempleMonographScreen> {
                   ),
                   decoration: BoxDecoration(
                     color: const Color(0xFF3A332A),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: const Color(0xFFB69758).withValues(alpha: 0.5),
-                      width: 0.8,
-                    ),
+                    borderRadius: BorderRadius.circular(4),
                   ),
                   child: Text(
                     card.badge!,
@@ -2609,7 +2592,7 @@ class _TempleMonographScreenState extends State<TempleMonographScreen> {
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: const Color(0xFF5A4E40),
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(6),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -2714,14 +2697,19 @@ class _TempleMonographScreenState extends State<TempleMonographScreen> {
           ],
           if (card.diagramImageAsset != null) ...[
             const SizedBox(height: 14),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: Image.asset(
-                card.diagramImageAsset!,
-                width: double.infinity,
-                fit: BoxFit.cover,
-                filterQuality: FilterQuality.high,
-                errorBuilder: (_, _, _) => _buildDovetailJointIllustration(),
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: Image.asset(
+                    card.diagramImageAsset!,
+                    width: double.infinity,
+                    fit: BoxFit.contain,
+                    filterQuality: FilterQuality.high,
+                    errorBuilder: (_, _, _) => _buildDovetailJointIllustration(),
+                  ),
+                ),
               ),
             ),
           ],
@@ -2824,11 +2812,7 @@ class _TempleMonographScreenState extends State<TempleMonographScreen> {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: const Color(0xFF28231E),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: const Color(0xFF5D5244),
-          width: 1,
-        ),
+        borderRadius: BorderRadius.circular(6),
       ),
       child: Column(
         children: [
@@ -2910,11 +2894,7 @@ class _TempleMonographScreenState extends State<TempleMonographScreen> {
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: const Color(0xFF494035),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: const Color(0xFF6B5E4E).withValues(alpha: 0.45),
-                  width: 1,
-                ),
+                borderRadius: BorderRadius.circular(8),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -2997,11 +2977,7 @@ class _TempleMonographScreenState extends State<TempleMonographScreen> {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: const Color(0xFF494035),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: const Color(0xFF6B5E4E).withValues(alpha: 0.5),
-          width: 1,
-        ),
+        borderRadius: BorderRadius.circular(8),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -3055,11 +3031,7 @@ class _TempleMonographScreenState extends State<TempleMonographScreen> {
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
               color: const Color(0xFF383128),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: const Color(0xFF5D5244),
-                width: 0.9,
-              ),
+              borderRadius: BorderRadius.circular(6),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -3163,10 +3135,7 @@ class _TempleMonographScreenState extends State<TempleMonographScreen> {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: const Color(0xFF494035),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: const Color(0xFF6B5E4E).withValues(alpha: 0.45),
-        ),
+        borderRadius: BorderRadius.circular(8),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -3176,7 +3145,7 @@ class _TempleMonographScreenState extends State<TempleMonographScreen> {
             height: 30,
             decoration: BoxDecoration(
               color: const Color(0xFF3A332A),
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(6),
             ),
             child: Icon(icon, size: 16, color: const Color(0xFFD8BF8A)),
           ),
@@ -3242,11 +3211,7 @@ class _TempleMonographScreenState extends State<TempleMonographScreen> {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: const Color(0xFF494035),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: const Color(0xFF7D6E59).withValues(alpha: 0.55),
-          width: 1,
-        ),
+        borderRadius: BorderRadius.circular(8),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

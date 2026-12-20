@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <title>LakonApp UI Builder</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #2B2621;
+      color: #F3ECE0;
+      padding: 16px;
+      font-size: 12.5px;
+      line-height: 1.45;
+    }
+    .card {
+      background: #342D26;
+      border: 1px solid rgba(214, 190, 142, 0.25);
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .eyebrow {
+      font-size: 10px;
+      letter-spacing: 1.1px;
+      text-transform: uppercase;
+      color: #BBA782;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+    h1 {
+      font-size: 16px;
+      font-weight: 700;
+      color: #E5C88F;
+      margin-bottom: 4px;
+    }
+    .sub {
+      color: #B5A895;
+      font-size: 12px;
+    }
+    .section-title {
+      font-size: 11px;
+      font-weight: 600;
+      color: #E5D5B5;
+      margin-bottom: 8px;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+    }
+    label.opt {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 7px 8px;
+      border-radius: 8px;
+      cursor: pointer;
+      color: #F3ECE0;
+      margin-bottom: 4px;
+      background: rgba(43, 38, 33, 0.55);
+      border: 1px solid rgba(214, 190, 142, 0.12);
+    }
+    label.opt:hover {
+      border-color: rgba(201, 172, 114, 0.45);
+    }
+    input[type="radio"], input[type="checkbox"] {
+      accent-color: #C9AC72;
+      margin-top: 2px;
+      cursor: pointer;
+    }
+    .chk-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(214, 190, 142, 0.14);
+      cursor: pointer;
+      color: #E5D5B5;
+    }
+    button.primary {
+      width: 100%;
+      padding: 11px 14px;
+      border: none;
+      border-radius: 10px;
+      background: #C9AC72;
+      color: #26201A;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: opacity 0.15s ease;
+    }
+    button.primary:hover:not(:disabled) {
+      opacity: 0.92;
+    }
+    button.primary:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+    .progress-wrap {
+      margin-top: 12px;
+      display: none;
+    }
+    .progress-wrap.visible {
+      display: block;
+    }
+    .bar-bg {
+      width: 100%;
+      height: 8px;
+      background: #26201A;
+      border-radius: 99px;
+      overflow: hidden;
+      border: 1px solid rgba(214, 190, 142, 0.2);
+      margin-bottom: 6px;
+    }
+    .bar-fill {
+      height: 100%;
+      width: 0%;
+      background: #C9AC72;
+      transition: width 0.12s linear;
+    }
+    .status-line {
+      font-size: 11.5px;
+      color: #CBBFA9;
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .error-box {
+      display: none;
+      margin-top: 10px;
+      background: #5A342B;
+      border: 1px solid rgba(217, 158, 158, 0.45);
+      color: #F5EFE6;
+      padding: 10px;
+      border-radius: 9px;
+      font-size: 11.5px;
+      word-break: break-word;
+    }
+    .error-box.visible { display: block; }
+    .done-box {
+      display: none;
+      margin-top: 10px;
+      background: #364530;
+      border: 1px solid rgba(201, 172, 114, 0.45);
+      color: #F3ECE0;
+      padding: 10px;
+      border-radius: 9px;
+      font-size: 11.5px;
+    }
+    .done-box.visible { display: block; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="eyebrow">PROJECT JAWA · OFFLINE BUILDER</div>
+    <h1>LakonApp UI Builder</h1>
+    <p class="sub">Generate seluruh 42 layar mobile (390×844), dialog konfirmasi, bottom sheet, toast &amp; state lengkap.</p>
+  </div>
+
+  <div class="card">
+    <div class="section-title">Target Halaman Figma</div>
+    <label class="opt">
+      <input type="radio" name="mode" value="new_page" checked />
+      <span>Buat halaman baru (<b>LakonApp — Full UI/UX 42 Screens</b>) — Disarankan</span>
+    </label>
+    <label class="opt">
+      <input type="radio" name="mode" value="replace_current" />
+      <span>Bersihkan &amp; isi halaman aktif saat ini</span>
+    </label>
+    <label class="chk-row">
+      <input type="checkbox" id="includeTokens" checked />
+      <span>Buat/sinkronkan Design Tokens (57 variabel) &amp; Component Library</span>
+    </label>
+  </div>
+
+  <button id="generateBtn" class="primary">Generate 42 Layar (390×844)</button>
+
+  <div id="progressWrap" class="progress-wrap">
+    <div class="bar-bg"><div id="barFill" class="bar-fill"></div></div>
+    <div class="status-line">
+      <span id="statusLabel">Menyiapkan aset &amp; font...</span>
+      <span id="statusCount">0 / 42</span>
+    </div>
+  </div>
+
+  <div id="errorBox" class="error-box"></div>
+  <div id="doneBox" class="done-box"></div>
+
+  <script>
+    const btn = document.getElementById('generateBtn');
+    const progressWrap = document.getElementById('progressWrap');
+    const barFill = document.getElementById('barFill');
+    const statusLabel = document.getElementById('statusLabel');
+    const statusCount = document.getElementById('statusCount');
+    const errorBox = document.getElementById('errorBox');
+    const doneBox = document.getElementById('doneBox');
+
+    btn.onclick = () => {
+      const modeEl = document.querySelector('input[name="mode"]:checked');
+      const mode = modeEl ? modeEl.value : 'new_page';
+      const includeTokens = document.getElementById('includeTokens').checked;
+
+      btn.disabled = true;
+      errorBox.classList.remove('visible');
+      doneBox.classList.remove('visible');
+      progressWrap.classList.add('visible');
+      barFill.style.width = '2%';
+      statusLabel.textContent = 'Memuat font & 21 aset gambar...';
+      statusCount.textContent = '0 / 42';
+
+      parent.postMessage({
+        pluginMessage: { type: 'generate', mode, includeTokens }
+      }, '*');
+    };
+
+    window.onmessage = (event) => {
+      const msg = event.data && event.data.pluginMessage;
+      if (!msg) return;
+
+      if (msg.type === 'progress') {
+        const pct = Math.max(2, Math.min(100, Math.round((msg.current / msg.total) * 100)));
+        barFill.style.width = pct + '%';
+        statusLabel.textContent = msg.label || 'Merender frame...';
+        statusCount.textContent = msg.current + ' / ' + msg.total;
+      } else if (msg.type === 'done') {
+        barFill.style.width = '100%';
+        statusLabel.textContent = 'Selesai!';
+        statusCount.textContent = (msg.stats.screens || 42) + ' / 42';
+        btn.disabled = false;
+        doneBox.innerHTML =
+          '<b>Berhasil dibuat!</b><br>' +
+          '• Halaman: ' + msg.stats.pageName + '<br>' +
+          '• Total layar: ' + msg.stats.screens + ' frame (390×844)<br>' +
+          '• Gambar terpasang: ' + msg.stats.images + ' aset<br>' +
+          '• Tokens: ' + msg.stats.variables + ' variabel · Komponen: ' + msg.stats.components;
+        doneBox.classList.add('visible');
+      } else if (msg.type === 'error') {
+        btn.disabled = false;
+        errorBox.textContent = 'Terjadi kesalahan: ' + (msg.message || 'Unknown error');
+        errorBox.classList.add('visible');
+      }
+    };
+  </script>
+</body>
+</html>

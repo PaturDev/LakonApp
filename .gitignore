@@ -81,3 +81,4 @@ build/app/outputs/symbols/
 *.aab
 *.ipa
 
+.vercel

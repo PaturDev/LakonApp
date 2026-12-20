@@ -1,11 +1,14 @@
 <!DOCTYPE html>
-<html>
+<html lang="id">
 <head>
   <base href="$FLUTTER_BASE_HREF">
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="A new Flutter project.">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="theme-color" content="#2B2621">
+  <meta name="description" content="LakonApp — Jelajah 3D interaktif, bilik arca, peta, sejarah, budaya, puzzle, dan kuis 9 candi bersejarah Jawa Tengah.">
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
@@ -16,13 +19,90 @@
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
-  <title>LakonApp</title>
+  <title>LakonApp — Warisan 9 Candi Jawa Tengah</title>
   <link rel="manifest" href="manifest.json">
+  <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://oxfzvwebbbemmvrmmuxj.supabase.co" crossorigin>
 
-  <!-- Wajib untuk model_viewer_plus saat dijalankan di Flutter Web -->
-  <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.5.0/model-viewer.min.js" defer></script>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: #2B2621;
+      color: #F3ECE0;
+      overflow: hidden;
+      overscroll-behavior: none;
+      overscroll-behavior-y: none;
+      touch-action: pan-x pan-y;
+    }
+    #web-boot-loader {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      background: radial-gradient(circle at 50% 40%, #373028 0%, #2B2621 70%);
+      font-family: Georgia, serif;
+      z-index: 9999;
+      transition: opacity 0.25s ease;
+    }
+    .boot-title {
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      color: #E8C868;
+    }
+    .boot-bar {
+      width: 112px;
+      height: 2.5px;
+      border-radius: 999px;
+      background: rgba(232, 200, 104, 0.18);
+      overflow: hidden;
+      position: relative;
+    }
+    .boot-bar::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      width: 45%;
+      border-radius: 999px;
+      background: #E8C868;
+      animation: bootSlide 1.15s ease-in-out infinite;
+    }
+    @keyframes bootSlide {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(260%); }
+    }
+  </style>
 </head>
 <body>
+  <div id="web-boot-loader">
+    <div class="boot-title">LakonApp</div>
+    <div class="boot-bar"></div>
+  </div>
+  <script>
+    // Bersihkan Service Worker lama secara diam-diam tanpa memicu auto-reload halaman.
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistrations().then(function (regs) {
+        for (var i = 0; i < regs.length; i++) {
+          regs[i].unregister();
+        }
+      }).catch(function () {});
+    }
+
+    function hideBootLoader() {
+      var el = document.getElementById('web-boot-loader');
+      if (el) {
+        el.style.opacity = '0';
+        setTimeout(function () { if (el.parentNode) el.remove(); }, 260);
+      }
+    }
+    window.addEventListener('flutter-first-frame', hideBootLoader, { once: true });
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

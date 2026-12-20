@@ -66,7 +66,7 @@ class _LoginScreenState extends State<LoginScreen>
     if (_isSigningIn) return;
     HapticFeedback.lightImpact();
 
-    if (!GoogleAuthConfig.isConfigured) {
+    if (!kIsWeb && !GoogleAuthConfig.isConfigured) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
@@ -86,6 +86,8 @@ class _LoginScreenState extends State<LoginScreen>
       if (kIsWeb) {
         await Supabase.instance.client.auth.signInWithOAuth(
           OAuthProvider.google,
+          redirectTo: GoogleAuthConfig.resolvedWebRedirectUrl,
+          authScreenLaunchMode: LaunchMode.platformDefault,
         );
         return;
       }
@@ -173,7 +175,7 @@ class _LoginScreenState extends State<LoginScreen>
       context: context,
       backgroundColor: const Color(0xFFEFE6D5),
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(12)),
       ),
       builder: (ctx) => Padding(
         padding: const EdgeInsets.fromLTRB(22, 18, 22, 28),
@@ -229,9 +231,155 @@ class _LoginScreenState extends State<LoginScreen>
         child: SafeArea(
           child: LayoutBuilder(
             builder: (context, constraints) {
+              final isDesktop = constraints.maxWidth >= 880;
               final isShort = constraints.maxHeight < 680;
               final isLarge =
                   constraints.maxHeight >= 780 || constraints.maxWidth >= 400;
+
+              final Widget authActionColumn = Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'LakonApp',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: 'Lora',
+                      fontFamilyFallback: _kLoraFallback,
+                      fontSize: 19,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFFB99A5B),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'Jelajahi dengan Nyaman.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: 'Lora',
+                      fontFamilyFallback: _kLoraFallback,
+                      fontSize: isDesktop
+                          ? 32
+                          : (isShort ? 24 : (isLarge ? 29 : 27)),
+                      fontWeight: FontWeight.w700,
+                      height: 1.18,
+                      color: const Color(0xFFC8A865),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 10),
+                    child: Text(
+                      'Buka gerbang 9 mahakarya candi, relief\ninteraktif & arsip 3D secara instan.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontFamily: 'Inter',
+                        fontFamilyFallback: _kInterFallback,
+                        fontSize: 13.5,
+                        height: 1.5,
+                        color: Color(0xFF938B7E),
+                      ),
+                    ),
+                  ),
+                  SizedBox(height: isShort ? 24 : 34),
+                  _buildGoogleSignInButton(),
+                  const SizedBox(height: 18),
+                  _buildOrDivider(),
+                  const SizedBox(height: 14),
+                  GestureDetector(
+                    onTap: _continueAsGuest,
+                    behavior: HitTestBehavior.opaque,
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(
+                        vertical: 8,
+                        horizontal: 12,
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              'Tetap sebagai Penjelajah Tamu',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontFamily: 'Inter',
+                                fontFamilyFallback: _kInterFallback,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF8A8174),
+                              ),
+                            ),
+                          ),
+                          SizedBox(width: 4),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            size: 16,
+                            color: Color(0xFF8A8174),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  _buildLegalFooter(),
+                ],
+              );
+
+              if (isDesktop) {
+                return Center(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(28),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 920),
+                      child: Container(
+                        padding: const EdgeInsets.fromLTRB(36, 28, 36, 36),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF362F27),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (widget.canPopOnClose)
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: IconButton(
+                                  onPressed: () => Navigator.pop(context),
+                                  icon: const Icon(
+                                    Icons.close_rounded,
+                                    color: Color(0xFFD8CEBE),
+                                  ),
+                                  tooltip: 'Tutup',
+                                ),
+                              ),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                Expanded(
+                                  flex: 46,
+                                  child: Center(
+                                    child: _buildEmblemCluster(
+                                      isShort: false,
+                                      isLarge: true,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 32),
+                                Expanded(
+                                  flex: 54,
+                                  child: authActionColumn,
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }
+
               return SingleChildScrollView(
                 physics: const ClampingScrollPhysics(),
                 child: ConstrainedBox(
@@ -240,7 +388,7 @@ class _LoginScreenState extends State<LoginScreen>
                   ),
                   child: Center(
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 440),
+                      constraints: const BoxConstraints(maxWidth: 460),
                       child: IntrinsicHeight(
                         child: Padding(
                           padding: EdgeInsets.fromLTRB(
@@ -265,110 +413,13 @@ class _LoginScreenState extends State<LoginScreen>
                                 )
                               else
                                 SizedBox(height: isShort ? 12 : 28),
-
                               const Spacer(flex: 2),
-
-                              // Ilustrasi Medali Semar LAKONAPP + Floating Ornaments
                               _buildEmblemCluster(
                                 isShort: isShort,
                                 isLarge: isLarge,
                               ),
-
                               const Spacer(flex: 2),
-
-                              // Tipografi Judul & Subjudul
-                              const Text(
-                                'LakonApp',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontFamily: 'Lora',
-                                  fontFamilyFallback: _kLoraFallback,
-                                  fontSize: 19,
-                                  fontWeight: FontWeight.w600,
-                                  color: Color(0xFFB99A5B),
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              Text(
-                                'Jelajahi dengan Nyaman.',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontFamily: 'Lora',
-                                  fontFamilyFallback: _kLoraFallback,
-                                  fontSize:
-                                      isShort ? 24 : (isLarge ? 29 : 27),
-                                  fontWeight: FontWeight.w700,
-                                  height: 1.18,
-                                  color: const Color(0xFFC8A865),
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-                              const Padding(
-                                padding: EdgeInsets.symmetric(horizontal: 10),
-                                child: Text(
-                                  'Buka gerbang 9 mahakarya candi, relief\ninteraktif & arsip 3D secara instan.',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontFamily: 'Inter',
-                                    fontFamilyFallback: _kInterFallback,
-                                    fontSize: 13.5,
-                                    height: 1.5,
-                                    color: Color(0xFF938B7E),
-                                  ),
-                                ),
-                              ),
-
-                              SizedBox(height: isShort ? 24 : 34),
-
-                              // Tombol Utama: Lanjutkan dengan Google (Popup Native In-App)
-                              _buildGoogleSignInButton(),
-                              const SizedBox(height: 18),
-
-                              // Garis pemisah "ATAU"
-                              _buildOrDivider(),
-                              const SizedBox(height: 14),
-
-                              // Link: Masuk sebagai Penjelajah Tamu >
-                              GestureDetector(
-                                onTap: _continueAsGuest,
-                                behavior: HitTestBehavior.opaque,
-                                child: const Padding(
-                                  padding: EdgeInsets.symmetric(
-                                    vertical: 8,
-                                    horizontal: 12,
-                                  ),
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Flexible(
-                                        child: Text(
-                                          'Tetap sebagai Penjelajah Tamu',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontFamily: 'Inter',
-                                            fontFamilyFallback: _kInterFallback,
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w600,
-                                            color: Color(0xFF8A8174),
-                                          ),
-                                        ),
-                                      ),
-                                      SizedBox(width: 4),
-                                      Icon(
-                                        Icons.chevron_right_rounded,
-                                        size: 16,
-                                        color: Color(0xFF8A8174),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 18),
-
-                              // Catatan Ketentuan Layanan & Kebijakan Privasi
-                              _buildLegalFooter(),
+                              authActionColumn,
                             ],
                           ),
                         ),
@@ -450,18 +501,7 @@ class _LoginScreenState extends State<LoginScreen>
                   height: 46,
                   decoration: BoxDecoration(
                     color: const Color(0xFF4D4437),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: const Color(0xFF675C4C),
-                      width: 1.1,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.22),
-                        blurRadius: 10,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
+                    borderRadius: BorderRadius.circular(8),
                   ),
                   child: const Icon(
                     Icons.description_outlined,
@@ -501,21 +541,10 @@ class _LoginScreenState extends State<LoginScreen>
                   height: 52,
                   decoration: BoxDecoration(
                     color: const Color(0xFF4B4236),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: const Color(0xFF665B4B),
-                      width: 1.0,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.24),
-                        blurRadius: 12,
-                        offset: const Offset(0, 5),
-                      ),
-                    ],
+                    borderRadius: BorderRadius.circular(8),
                   ),
                   child: const Icon(
-                    Icons.temple_buddhist_rounded,
+                    Icons.auto_awesome_outlined,
                     color: Color(0xFFB85E19),
                     size: 25,
                   ),
@@ -532,10 +561,6 @@ class _LoginScreenState extends State<LoginScreen>
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: const Color(0xFF3F372E),
-                    border: Border.all(
-                      color: const Color(0xFF6B5A45),
-                      width: 2.4,
-                    ),
                     boxShadow: [
                       BoxShadow(
                         color: Colors.black.withValues(alpha: 0.35),
@@ -547,10 +572,11 @@ class _LoginScreenState extends State<LoginScreen>
                   child: ClipOval(
                     child: Image.asset(
                       'assets/images/lakon_semar_badge.png',
+                      cacheWidth: kIsWeb ? 360 : null,
                       fit: BoxFit.cover,
                       errorBuilder: (_, _, _) => const Center(
                         child: Icon(
-                          Icons.temple_hindu_rounded,
+                          Icons.person_outline_rounded,
                           size: 54,
                           color: Color(0xFFE0C083),
                         ),
@@ -602,12 +628,11 @@ class _LoginScreenState extends State<LoginScreen>
   Widget _buildGoogleSignInButton() {
     return Material(
       color: const Color(0xFF3B82F6),
-      borderRadius: BorderRadius.circular(30),
-      elevation: 4,
-      shadowColor: Colors.black.withValues(alpha: 0.35),
+      borderRadius: BorderRadius.circular(8),
+      elevation: 0,
       child: InkWell(
         onTap: _isSigningIn ? null : _signInWithGoogle,
-        borderRadius: BorderRadius.circular(30),
+        borderRadius: BorderRadius.circular(8),
         child: Container(
           height: 54,
           width: double.infinity,

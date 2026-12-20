@@ -45,16 +45,14 @@ class LakonRepository {
         final profile = UserProfile.fromMap(existing);
         final needsName =
             profile.username == null || profile.username!.trim().isEmpty;
-        final needsXpBoost = initialXp > profile.xp;
+        final needsAvatar = googleAvatar != null && profile.avatarUrl == null;
 
-        if (needsName || needsXpBoost) {
+        if (needsName || needsAvatar) {
           final updated = await _client
               .from('profiles')
               .update({
                 if (needsName) 'username': googleName,
-                if (googleAvatar != null && profile.avatarUrl == null)
-                  'avatar_url': googleAvatar,
-                if (needsXpBoost) 'xp': initialXp,
+                if (needsAvatar) 'avatar_url': googleAvatar,
                 'updated_at': DateTime.now().toIso8601String(),
               })
               .eq('id', user.id)
@@ -94,19 +92,22 @@ class LakonRepository {
     );
   }
 
-  /// Menambahkan poin XP hasil kuis ke tabel `profiles` di Supabase.
+  /// Menambahkan poin XP & poin Kuis hasil kuis ke tabel `profiles` di Supabase.
   /// Memprioritaskan RPC server-side `add_quiz_xp` agar manipulasi XP langsung ditolak.
-  Future<void> addQuizXpToProfile(int earnedPoints) async {
+  Future<Map<String, dynamic>?> addQuizXpToProfile(int earnedPoints) async {
     final uid = currentUserId;
     final safePoints = earnedPoints.clamp(0, 100);
-    if (uid == null || safePoints <= 0) return;
+    if (uid == null || safePoints <= 0) return null;
 
     try {
-      await _client.rpc(
+      final res = await _client.rpc(
         'add_quiz_xp',
         params: {'p_earned_points': safePoints},
       );
-      return;
+      if (res is Map) {
+        return Map<String, dynamic>.from(res);
+      }
+      return null;
     } catch (e) {
       debugPrint('RPC add_quiz_xp fallback to direct update: $e');
     }
@@ -121,22 +122,260 @@ class LakonRepository {
     } catch (e) {
       debugPrint('Error addQuizXpToProfile: $e');
     }
+    return null;
   }
 
-  /// Mengambil daftar peringkat teratas dari tabel `profiles` di Supabase.
-  Future<List<UserProfile>> fetchLeaderboardProfiles({int limit = 20}) async {
+  static bool _isAllowedAvatarValue(String value) {
+    if (value.isEmpty) return true;
+    if (value.length > 65000) return false;
+    if (RegExp(r'^assets/[A-Za-z0-9_./-]+$').hasMatch(value)) return true;
+    if (RegExp(
+      r'^data:image/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$',
+    ).hasMatch(value)) {
+      return true;
+    }
+    final uri = Uri.tryParse(value);
+    return uri != null &&
+        (uri.scheme == 'https' || uri.scheme == 'http') &&
+        uri.host.isNotEmpty;
+  }
+
+  /// Memperbarui nama tampilan dan/atau foto profil (`avatar_url`) ke Supabase.
+  Future<bool> updateUserProfile({
+    required String username,
+    String? avatarUrl,
+    bool clearAvatar = false,
+  }) async {
+    final uid = currentUserId;
+    final cleanName = username
+        .replaceAll(RegExp(r'[\x00-\x1F\x7F]'), '')
+        .trim();
+    if (uid == null || cleanName.isEmpty) return false;
+    final cappedName =
+        cleanName.length > 40 ? cleanName.substring(0, 40) : cleanName;
+
+    final rawAvatar = avatarUrl?.trim() ?? '';
+    final String? persistedAvatar;
+    if (clearAvatar) {
+      persistedAvatar = '';
+    } else if (rawAvatar.isNotEmpty && _isAllowedAvatarValue(rawAvatar)) {
+      persistedAvatar = rawAvatar;
+    } else {
+      persistedAvatar = null;
+    }
+
+    try {
+      await _client.rpc(
+        'update_my_profile',
+        params: {
+          'p_username': cappedName,
+          'p_avatar_url': ?persistedAvatar,
+        },
+      );
+      return true;
+    } catch (e) {
+      debugPrint('RPC update_my_profile fallback: $e');
+    }
+
+    try {
+      await _client
+          .from('profiles')
+          .update({
+            'username': cappedName,
+            'avatar_url': ?persistedAvatar,
+            'updated_at': DateTime.now().toIso8601String(),
+          })
+          .eq('id', uid);
+      return true;
+    } catch (e) {
+      debugPrint('Error updateUserProfile: $e');
+      return false;
+    }
+  }
+
+  /// Check-in api harian saat user login.
+  /// Login pertama kali menyalakan api (`1 Hari`); logout lalu login lagi di
+  /// hari WIB yang sama tidak menambah api.
+  Future<Map<String, dynamic>?> claimDailyLoginStreak() async {
+    final uid = currentUserId;
+    if (uid == null) return null;
+
+    try {
+      final res = await _client.rpc('claim_daily_login_streak');
+      if (res is Map) {
+        return Map<String, dynamic>.from(res);
+      }
+      if (res is List && res.isNotEmpty && res.first is Map) {
+        return Map<String, dynamic>.from(res.first as Map);
+      }
+      return null;
+    } catch (e) {
+      debugPrint('RPC claim_daily_login_streak error: $e');
+      return null;
+    }
+  }
+
+  /// Mencatat penyelesaian Puzzle Foto Candi 4x4, streak api harian, dan poin puzzle
+  /// via RPC `complete_candi_puzzle`. Mengembalikan payload hasil server atau `null`
+  /// jika migrasi SQL belum dijalankan di Supabase.
+  Future<Map<String, dynamic>?> completeCandiPuzzle({
+    required String templeId,
+    required int earnedPoints,
+    required int elapsedSeconds,
+    required int stars,
+  }) async {
+    final uid = currentUserId;
+    if (uid == null) return null;
+
+    final safePoints = earnedPoints.clamp(10, 50);
+    final safeElapsed = elapsedSeconds.clamp(1, 90);
+    final safeStars = stars.clamp(1, 3);
+
+    try {
+      final res = await _client.rpc(
+        'complete_candi_puzzle',
+        params: {
+          'p_temple_id': templeId,
+          'p_earned_points': safePoints,
+          'p_elapsed_seconds': safeElapsed,
+          'p_stars': safeStars,
+        },
+      );
+      if (res is Map) {
+        return Map<String, dynamic>.from(res);
+      }
+      return null;
+    } catch (e) {
+      debugPrint('RPC complete_candi_puzzle fallback to addQuizXpToProfile: $e');
+      await addQuizXpToProfile(safePoints);
+      return null;
+    }
+  }
+
+  /// Mengambil daftar ID candi yang puzzle-nya sudah diselesaikan user login.
+  Future<Set<String>> fetchCompletedPuzzleIds() async {
+    final uid = currentUserId;
+    if (uid == null) return <String>{};
+
     try {
       final rows = await _client
-          .from('profiles')
-          .select()
-          .order('xp', ascending: false)
-          .limit(limit);
+          .from('user_puzzle_progress')
+          .select('temple_id')
+          .eq('user_id', uid);
       return (rows as List<dynamic>)
+          .map((row) => row['temple_id']?.toString() ?? '')
+          .where((id) => id.isNotEmpty)
+          .toSet();
+    } catch (e) {
+      debugPrint('Error fetchCompletedPuzzleIds: $e');
+      return <String>{};
+    }
+  }
+
+  /// Mencatat penyelesaian dek mini-game Memory Candi Nusantara via RPC `complete_memory_deck`.
+  Future<Map<String, dynamic>?> completeMemoryDeck({
+    required String deckId,
+    required int earnedPoints,
+  }) async {
+    final uid = currentUserId;
+    if (uid == null) return null;
+
+    final safePoints = earnedPoints.clamp(15, 40);
+    try {
+      final res = await _client.rpc(
+        'complete_memory_deck',
+        params: {
+          'p_deck_id': deckId,
+          'p_earned_points': safePoints,
+        },
+      );
+      if (res is Map) {
+        return Map<String, dynamic>.from(res);
+      }
+      return null;
+    } catch (e) {
+      debugPrint('RPC complete_memory_deck fallback: $e');
+      await addQuizXpToProfile(safePoints);
+      return null;
+    }
+  }
+
+  /// Mengambil daftar ID dek Memory yang sudah diselesaikan user login.
+  Future<Set<String>> fetchCompletedMemoryDeckIds() async {
+    final uid = currentUserId;
+    if (uid == null) return <String>{};
+
+    try {
+      final rows = await _client
+          .from('user_memory_progress')
+          .select('deck_id')
+          .eq('user_id', uid);
+      return (rows as List<dynamic>)
+          .map((row) => row['deck_id']?.toString() ?? '')
+          .where((id) => id.isNotEmpty)
+          .toSet();
+    } catch (e) {
+      debugPrint('Error fetchCompletedMemoryDeckIds: $e');
+      return <String>{};
+    }
+  }
+
+  /// Mengambil daftar peringkat 10 besar untuk Kuis, Permainan, dan Api
+  /// (berfungsi untuk mode Tamu maupun akun yang sudah login).
+  Future<LeaderboardSnapshot> fetchCategoryLeaderboards() async {
+    List<UserProfile> parseList(dynamic raw) {
+      if (raw is! List) return const [];
+      return raw
+          .whereType<Map>()
+          .map((m) => UserProfile.fromMap(Map<String, dynamic>.from(m)))
+          .take(10)
+          .toList();
+    }
+
+    try {
+      final res = await _client.rpc('get_all_leaderboards_top10');
+      if (res is Map) {
+        final map = Map<String, dynamic>.from(res);
+        return LeaderboardSnapshot(
+          kuisTop10: parseList(map['kuis']),
+          permainanTop10: parseList(map['permainan']),
+          apiTop10: parseList(map['api']),
+          fromRpc: true,
+        );
+      }
+    } catch (e) {
+      debugPrint('RPC get_all_leaderboards_top10 fallback: $e');
+    }
+
+    // Fallback ke query langsung jika RPC belum dijalankan di Supabase SQL Editor.
+    try {
+      final rows = await _client.from('profiles').select().limit(50);
+      final all = (rows as List<dynamic>)
           .map((r) => UserProfile.fromMap(Map<String, dynamic>.from(r)))
           .toList();
+
+      final hasQuizPts = all.any((p) => p.quizPoints > 0);
+      final kuisList = all
+          .where((p) => hasQuizPts ? p.quizPoints > 0 : p.xp > 0)
+          .toList()
+        ..sort((a, b) => hasQuizPts
+            ? b.quizPoints.compareTo(a.quizPoints)
+            : b.xp.compareTo(a.xp));
+
+      final permainanList = all.where((p) => p.gamePoints > 0).toList()
+        ..sort((a, b) => b.gamePoints.compareTo(a.gamePoints));
+
+      final apiList = all.where((p) => p.puzzleStreak > 0).toList()
+        ..sort((a, b) => b.puzzleStreak.compareTo(a.puzzleStreak));
+
+      return LeaderboardSnapshot(
+        kuisTop10: kuisList.take(10).toList(),
+        permainanTop10: permainanList.take(10).toList(),
+        apiTop10: apiList.take(10).toList(),
+      );
     } catch (e) {
-      debugPrint('Error fetchLeaderboardProfiles: $e');
-      return const [];
+      debugPrint('Error fetchCategoryLeaderboards fallback: $e');
+      return const LeaderboardSnapshot();
     }
   }
 
@@ -153,139 +392,6 @@ class LakonRepository {
       // Abaikan jika GoogleSignIn belum diinisialisasi di sesi ini (mis. belum pernah login Google)
     }
   }
-
-  // Fallback 9 candi jika offline / tabel Supabase belum terisi lengkap
-  static final List<Map<String, dynamic>> defaultTemplesRaw = [
-    {
-      'id': 'borobudur',
-      'order_index': 1,
-      'name': 'Candi Borobudur',
-      'era': 'Wangsa Syailendra • Abad 8-9 M',
-      'location': 'Borobudur, Magelang',
-      'short_description':
-          'Monumen Buddha Mahayana terbesar di dunia. Struktur kosmologi berundak dari Kamadhatu, Rupadhatu, hingga Arupadhatu.',
-      'hero_image_url':
-          'https://images.unsplash.com/photo-1596402184320-417e7178b2cd?q=80&w=1200&auto=format&fit=crop',
-      'audio_duration': '14 mnt audio',
-      'model_3d_url':
-          'https://oxfzvwebbbemmvrmmuxj.supabase.co/storage/v1/object/public/borobudur.glb/model-v1.glb',
-    },
-    {
-      'id': 'mendut',
-      'order_index': 2,
-      'name': 'Candi Mendut',
-      'era': 'Wangsa Syailendra • Tahun 824 M',
-      'location': 'Magelang • 3 km ke Borobudur',
-      'short_description':
-          'Titik awal ziarah trilogi suci bersama Borobudur. Menampung arca agung Dhyani Buddha Cakyamuni (Vairocana) setinggi 3 meter.',
-      'hero_image_url':
-          'https://images.unsplash.com/photo-1608889175123-8ee362201f81?q=80&w=1200&auto=format&fit=crop',
-      'audio_duration': '8 mnt audio',
-      'model_3d_url':
-          'https://oxfzvwebbbemmvrmmuxj.supabase.co/storage/v1/object/public/borobudur.glb/model-v1.glb',
-    },
-    {
-      'id': 'pawon',
-      'order_index': 3,
-      'name': 'Candi Pawon (Brajanalan)',
-      'era': 'Trilogi Poros Spiritual • Abad 8 M',
-      'location': 'Poros Tengah Magelang',
-      'short_description':
-          'Pusat transit peziarahan suci antara Mendut dan Borobudur. Menampilkan relief pohon Kalpataru pemenuh harapan.',
-      'hero_image_url':
-          'https://images.unsplash.com/photo-1590076215667-875d4ef2d7ee?q=80&w=1200&auto=format&fit=crop',
-      'audio_duration': '7 mnt audio',
-      'model_3d_url':
-          'https://oxfzvwebbbemmvrmmuxj.supabase.co/storage/v1/object/public/borobudur.glb/model-v1.glb',
-    },
-    {
-      'id': 'gedong_songo',
-      'order_index': 4,
-      'name': 'Candi Gedong Songo',
-      'era': 'Wangsa Sanjaya • Abad 8-9 M',
-      'location': 'Gunung Ungaran, Semarang',
-      'short_description':
-          'Sembilan gugusan candi pemujaan Siwa di lereng volkanik sejuk 1.200 mdpl yang berdampingan dengan hembusan kawah geotermal.',
-      'hero_image_url':
-          'https://upload.wikimedia.org/wikipedia/commons/thumb/a/a2/Candi_Gedong_Songo_III.jpg/1280px-Candi_Gedong_Songo_III.jpg',
-      'audio_duration': '9 mnt audio',
-      'model_3d_url':
-          'https://oxfzvwebbbemmvrmmuxj.supabase.co/storage/v1/object/public/borobudur.glb/model-v1.glb',
-    },
-    {
-      'id': 'plaosan',
-      'order_index': 5,
-      'name': 'Candi Plaosan (Lor & Kidul)',
-      'era': 'Pramodhawardhani & Rakai Pikatan • Abad 9 M',
-      'location': 'Prambanan, Klaten',
-      'short_description':
-          'Candi kembar lambang cinta toleransi penyatuan dinasti Sailendra (Buddha) dan Sanjaya (Hindu).',
-      'hero_image_url':
-          'https://images.unsplash.com/photo-1591871937573-74dbba515c4c?q=80&w=1200&auto=format&fit=crop',
-      'audio_duration': '11 mnt audio',
-      'model_3d_url':
-          'https://oxfzvwebbbemmvrmmuxj.supabase.co/storage/v1/object/public/borobudur.glb/model-v1.glb',
-    },
-    {
-      'id': 'sewu',
-      'order_index': 6,
-      'name': 'Candi Sewu (Manjusrigrha)',
-      'era': 'Prasasti Kelurak 782 M • Abad 8 M',
-      'location': 'Kompleks Prambanan, Klaten',
-      'short_description':
-          'Kompleks kuil Buddha terbesar kedua di Indonesia dengan 249 perwara dan sepasang arca raksasa Dwarapala.',
-      'hero_image_url':
-          'https://upload.wikimedia.org/wikipedia/commons/thumb/e/e0/Candi_Sewu_front.jpg/1280px-Candi_Sewu_front.jpg',
-      'audio_duration': '12 mnt audio',
-      'model_3d_url':
-          'https://oxfzvwebbbemmvrmmuxj.supabase.co/storage/v1/object/public/borobudur.glb/model-v1.glb',
-    },
-    {
-      'id': 'sukuh',
-      'order_index': 7,
-      'name': 'Candi Sukuh',
-      'era': 'Akhir Kerajaan Majapahit • Abad 15 M',
-      'location': '910 mdpl • Karanganyar',
-      'short_description':
-          'Struktur piramida terpancung trapesium unik yang sarat makna ruwatan pelepasan kutukan Kidung Sudamala.',
-      'hero_image_url':
-          'https://upload.wikimedia.org/wikipedia/commons/thumb/b/b5/Candi_Sukuh_pyramid.jpg/1280px-Candi_Sukuh_pyramid.jpg',
-      'audio_duration': '10 mnt audio',
-      'model_3d_url':
-          'https://oxfzvwebbbemmvrmmuxj.supabase.co/storage/v1/object/public/borobudur.glb/model-v1.glb',
-    },
-    {
-      'id': 'cetho',
-      'order_index': 8,
-      'name': 'Candi Cetho',
-      'era': '13 Teras Berundak • 1475 M',
-      'location': '1.496 mdpl • Lereng Lawu',
-      'short_description':
-          'Istana peribadatan arwah leluhur di atas awan dengan 13 teras berundak dan gerbang candi bentar megah.',
-      'hero_image_url':
-          'https://images.unsplash.com/photo-1591871937573-74dbba515c4c?q=80&w=800&auto=format&fit=crop',
-      'audio_duration': '12 mnt audio',
-      'model_3d_url':
-          'https://oxfzvwebbbemmvrmmuxj.supabase.co/storage/v1/object/public/borobudur.glb/model-v1.glb',
-    },
-    {
-      'id': 'arjuna',
-      'order_index': 9,
-      'name': 'Kompleks Candi Arjuna',
-      'era': 'Kerajaan Kalingga / Mataram Kuno • Abad 7-8 M',
-      'location': '2.000 mdpl • Dataran Tinggi Dieng',
-      'short_description':
-          'Kompleks candi Hindu tertua di Jawa yang terletak di dataran tinggi berkabut Di-hyang (Tempat Tinggal Para Dewa).',
-      'hero_image_url':
-          'https://upload.wikimedia.org/wikipedia/commons/thumb/d/d3/Candi_Arjuna_Dieng.jpg/1280px-Candi_Arjuna_Dieng.jpg',
-      'audio_duration': '10 mnt audio',
-      'model_3d_url':
-          'https://oxfzvwebbbemmvrmmuxj.supabase.co/storage/v1/object/public/borobudur.glb/model-v1.glb',
-    },
-  ];
-
-  // In-memory progress tracking for guest mode fallback
-  final Map<String, bool> _localCompletedMap = {};
 
   /// Mengambil profil user saat ini (termasuk total XP)
   Future<UserProfile?> getUserProfile() async {
@@ -308,127 +414,51 @@ class LakonRepository {
     return null;
   }
 
-  /// Menyelesaikan pembacaan sejarah candi:
-  /// 1. Update is_completed = true di user_progress
-  /// 2. Tambah XP di profile
-  /// 3. Membuka candi berikutnya
-  Future<bool> completeTempleExploration({
+  /// Menandai 1 bagian bacaan (`sejarah` atau `budaya`) selesai (masing-masing 50% dan +50 XP).
+  Future<Map<String, dynamic>?> completeTempleSection({
     required String templeId,
-    int xpReward = 100,
+    required String section,
   }) async {
-    _localCompletedMap[templeId] = true;
     final uid = currentUserId;
+    if (uid == null) return null;
 
-    if (uid == null) {
-      debugPrint('Guest user completed temple: $templeId');
-      return true;
-    }
+    final safeSection = section == 'budaya' ? 'budaya' : 'sejarah';
 
     try {
-      // Panggil RPC Supabase jika ada
-      final res = await _client.rpc('complete_temple_exploration', params: {
-        'p_temple_id': templeId,
-        'p_xp_reward': xpReward,
-      });
-      debugPrint('RPC complete_temple_exploration success: $res');
-      return true;
-    } catch (e) {
-      debugPrint('RPC error, fallback to direct query: $e');
-
-      try {
-        await _client.from('user_progress').upsert({
-          'user_id': uid,
-          'temple_id': templeId,
-          'current_progress': 100,
-          'is_completed': true,
-          'completed_at': DateTime.now().toIso8601String(),
-          'updated_at': DateTime.now().toIso8601String(),
-        }, onConflict: 'user_id,temple_id');
-
-        final profile = await getUserProfile();
-        if (profile != null) {
-          await _client.from('profiles').update({
-            'xp': profile.xp + xpReward,
-            'updated_at': DateTime.now().toIso8601String(),
-          }).eq('id', uid);
-        }
-        return true;
-      } catch (innerError) {
-        debugPrint('Direct table update error: $innerError');
+      final res = await _client.rpc(
+        'complete_temple_section',
+        params: {
+          'p_temple_id': templeId,
+          'p_section': safeSection,
+        },
+      );
+      if (res is Map) {
+        return Map<String, dynamic>.from(res);
       }
+      return null;
+    } catch (e) {
+      debugPrint('RPC complete_temple_section fallback: $e');
+      await addQuizXpToProfile(50);
+      return null;
     }
-    return true;
   }
 
-  /// Mengambil semua daftar 9 candi dengan status Lock / Unlock secara sekuensial
-  Future<List<Temple>> fetchAllTemplesWithProgress() async {
-    List<Map<String, dynamic>> rows = [];
+  /// Mengambil semua baris `user_progress` milik user login saat ini.
+  Future<List<UserProgressData>> fetchUserProgressRows() async {
+    final uid = currentUserId;
+    if (uid == null) return const [];
 
     try {
-      final templeRows = await _client
-          .from('temples')
+      final rows = await _client
+          .from('user_progress')
           .select()
-          .order('order_index', ascending: true);
-
-      if (templeRows.isNotEmpty) {
-        rows = List<Map<String, dynamic>>.from(templeRows);
-      }
+          .eq('user_id', uid);
+      return (rows as List<dynamic>)
+          .map((row) => UserProgressData.fromMap(Map<String, dynamic>.from(row)))
+          .toList();
     } catch (e) {
-      debugPrint('Error fetch temples from supabase: $e');
+      debugPrint('Error fetchUserProgressRows: $e');
+      return const [];
     }
-
-    // Jika di supabase kurang dari 9 candi, gabungkan dengan defaultTemplesRaw
-    if (rows.length < defaultTemplesRaw.length) {
-      final existingIds = rows.map((r) => r['id'].toString()).toSet();
-      for (final def in defaultTemplesRaw) {
-        if (!existingIds.contains(def['id'])) {
-          rows.add(def);
-        }
-      }
-      rows.sort((a, b) => (a['order_index'] as int).compareTo(b['order_index'] as int));
-    }
-
-    final uid = currentUserId;
-    Map<String, UserProgressData> progressMap = {};
-
-    if (uid != null) {
-      try {
-        final progressRows = await _client
-            .from('user_progress')
-            .select()
-            .eq('user_id', uid);
-
-        for (final row in progressRows) {
-          final prog = UserProgressData.fromMap(row);
-          progressMap[prog.templeId] = prog;
-        }
-      } catch (e) {
-        debugPrint('Error fetch user progress: $e');
-      }
-    }
-
-    List<Temple> result = [];
-    bool previousCompleted = true; // Candi pertama (order_index 1) selalu terbuka
-
-    for (int i = 0; i < rows.length; i++) {
-      final row = rows[i];
-      final tId = row['id'].toString();
-      final prog = progressMap[tId];
-
-      final isCompleted = (prog?.isCompleted == true) || (_localCompletedMap[tId] == true);
-      final isLocked = !previousCompleted;
-
-      result.add(Temple.fromMap(
-        row,
-        isCompleted: isCompleted,
-        isLocked: isLocked,
-        progress: prog?.currentProgress ?? (isCompleted ? 100 : 0),
-      ));
-
-      // Candi berikutnya hanya terbuka jika candi saat ini sudah selesai
-      previousCompleted = isCompleted;
-    }
-
-    return result;
   }
 }

@@ -10,12 +10,16 @@ class LearningHistoryScreen extends StatelessWidget {
   const LearningHistoryScreen({super.key});
 
   void _openTempleLesson(BuildContext context, String templeId) {
+    final nextSec =
+        LearningProgressService.instance.nextUnreadSectionFor(templeId);
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) => TempleMonographScreen(
           initialTempleId: templeId,
-          type: MonographType.sejarah,
+          type: nextSec == 'budaya'
+              ? MonographType.budaya
+              : MonographType.sejarah,
         ),
       ),
     );
@@ -53,7 +57,7 @@ class LearningHistoryScreen extends StatelessWidget {
                     decoration: const BoxDecoration(
                       color: PasporColors.cream,
                       borderRadius: BorderRadius.vertical(
-                        top: Radius.circular(28),
+                        top: Radius.circular(12),
                       ),
                     ),
                     child: SingleChildScrollView(
@@ -66,7 +70,7 @@ class LearningHistoryScreen extends StatelessWidget {
                       ),
                       child: Center(
                         child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 580),
+                          constraints: const BoxConstraints(maxWidth: 1120),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -162,7 +166,7 @@ class LearningHistoryScreen extends StatelessWidget {
                               padding: const EdgeInsets.all(16),
                               decoration: BoxDecoration(
                                 color: Colors.white.withValues(alpha: 0.42),
-                                borderRadius: BorderRadius.circular(16),
+                                borderRadius: BorderRadius.circular(8),
                                 border: Border.all(
                                   color: PasporColors.creamBorder,
                                 ),
@@ -276,6 +280,16 @@ class LearningHistoryScreen extends StatelessWidget {
                             ),
                             const SizedBox(height: 10),
                             ...remainingLessons.map((lesson) {
+                              final partialPercent =
+                                  progress.templeReadPercent(lesson.templeId);
+                              final nextSec = progress
+                                  .nextUnreadSectionFor(lesson.templeId);
+                              final nextLabel = nextSec == 'budaya'
+                                  ? 'Budaya'
+                                  : 'Sejarah';
+                              final itemText = partialPercent == 50
+                                  ? '${lesson.shortName} · 50% (Sisa $nextLabel)'
+                                  : '${lesson.shortName} · ${lesson.durationLabel}';
                               return GestureDetector(
                                 onTap: () =>
                                     _openTempleLesson(context, lesson.templeId),
@@ -287,13 +301,18 @@ class LearningHistoryScreen extends StatelessWidget {
                                     children: [
                                       Expanded(
                                         child: Text(
-                                          '${lesson.shortName} · ${lesson.durationLabel}',
-                                          style: const TextStyle(
+                                          itemText,
+                                          style: TextStyle(
                                             fontFamily: 'Inter',
                                             fontFamilyFallback:
                                                 kPasporInterFallback,
                                             fontSize: 13.5,
-                                            color: PasporColors.inkMuted,
+                                            fontWeight: partialPercent == 50
+                                                ? FontWeight.w600
+                                                : FontWeight.w400,
+                                            color: partialPercent == 50
+                                                ? PasporColors.goldAccent
+                                                : PasporColors.inkMuted,
                                           ),
                                         ),
                                       ),
@@ -356,7 +375,7 @@ class LearningHistoryScreen extends StatelessWidget {
                                 foregroundColor: PasporColors.creamText,
                                 elevation: 0,
                                 shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(18),
+                                  borderRadius: BorderRadius.circular(8),
                                 ),
                               ),
                               child: Row(
