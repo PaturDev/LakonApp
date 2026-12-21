@@ -1,6 +1,9 @@
 {
   "framework": null,
   "outputDirectory": "build/web",
+  "git": {
+    "deploymentEnabled": false
+  },
   "rewrites": [
     {
       "source": "/(.*)",
